@@ -1,0 +1,19 @@
+# Old Subversion metadata
+.svn/
+
+# Build output
+build/Debug/
+build/Release/
+dist/Debug/
+dist/Release/
+src/*.o
+/gens3
+/Gens3
+build/native/
+build/web/
+
+# Runtime log
+gens3.log
+
+# macOS
+.DS_Store

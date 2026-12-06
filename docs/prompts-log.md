@@ -1,0 +1,21 @@
+# Prompts log
+
+The user's requests to Claude in this project, word for word, oldest first.
+
+| # | Date | Prompt |
+|---|---|---|
+| 1 | 2026-12-06 | i have a old game engine here |
+| 2 | 2026-12-06 | document in a new subfolder |
+| 3 | 2026-12-06 | what can we do to make it target browser |
+| 4 | 2026-12-06 | start documenting a log and also a propts log |
+| 5 | 2026-12-06 | i added Gens3 World ver 044.max ins cenes folder use it |
+| 6 | 2026-12-06 | lets do 1,2 not 3 |
+| 7 | 2026-12-06 | bad direction with the max file let me find the ase |
+| 8 | 2026-12-06 | i added maps and textures folders in root |
+| 9 | 2026-12-06 | git init |
+| 10 | 2026-12-06 | add credits to the original autor Dimitar Vangelovski<br><br>https://code.google.com/archive/p/gens3/source/default/source<br>https://code.google.com/archive/p/gens3/downloads |
+| 11 | 2026-12-06 | what from these dependancies i already have ? |
+| 12 | 2026-12-06 | Ignore dependencies |
+| 13 | 2026-12-06 | should we remove files like netbeans if we dont use them |
+| 14 | 2026-12-06 | yes option 1 then 2 not the typescript port |
+| 15 | 2026-12-06 | we should have had a commit before changes |
