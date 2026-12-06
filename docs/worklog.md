@@ -30,6 +30,10 @@ in [prompts-log.md](prompts-log.md).
   so it is byte-identical to SVN r9. Verified: 54 files matched the working tree and
   exactly the 9 edited files differed. Then committed the assets, the docs and the
   port separately.
+- The original sources use **CRLF line endings**. The first port commit accidentally
+  converted the edited files to LF, making the diff look like whole-file rewrites
+  (2,819+/2,573−). Restored CRLF and amended: the real change is 577+/188−. Edited
+  sources must stay CRLF.
 - Recommended removing the unused NetBeans files (`nbproject/`, root `Makefile`,
   `src/Makefile_old`, empty `build/` and `dist/`, `.svn/`) now that they are in git
   history. **Waiting for the user's OK.**
