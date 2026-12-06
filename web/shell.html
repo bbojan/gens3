@@ -43,7 +43,9 @@
   #btn-jump { width: 76px; height: 76px; right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); }
   #btn-full { width: 44px; height: 44px; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 18px; }
   #btn-invert { width: 44px; height: 44px; right: calc(72px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 11px; }
-  #btn-invert.on { background: rgba(88,166,255,.45); border-color: rgba(88,166,255,.8); }
+  #btn-light { width: 44px; height: 44px; right: calc(128px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 10px; }
+  #btn-fly { width: 44px; height: 44px; right: calc(184px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 11px; }
+  .tbtn.on { background: rgba(88,166,255,.45); border-color: rgba(88,166,255,.8); }
   #rotate { position: absolute; left: 50%; top: calc(76px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 4;
             display: none; pointer-events: none; white-space: nowrap; font-size: 13px;
             background: rgba(0,0,0,.8); border: 1px solid #30363d; border-radius: 8px; padding: 6px 12px; }
@@ -59,6 +61,8 @@
     <div class="tbtn" id="btn-jump">JUMP</div>
     <div class="tbtn" id="btn-full" title="Fullscreen">⛶</div>
     <div class="tbtn" id="btn-invert" title="Invert vertical look">INV Y</div>
+    <div class="tbtn" id="btn-light" title="Per-pixel lighting (F6)">LIGHT</div>
+    <div class="tbtn" id="btn-fly" title="No-clip: fly through walls (F8)">FLY</div>
   </div>
 
   <div id="overlay">
@@ -70,7 +74,7 @@
       <kbd>F6</kbd> lighting · <kbd>F12</kbd> fullscreen · <kbd>Esc</kbd> release mouse
     </div>
     <div class="hint touch-only">
-      Left side: drag to move · Right side: drag to look · JUMP button to jump · INV Y inverts looking up/down
+      Left side: drag to move · Right side: drag to look · JUMP button to jump · INV Y inverts looking up/down · LIGHT per-pixel lighting · FLY no-clip
     </div>
     <div class="credit touch-only">
       Gens3 3D Engine by <strong>Dimitar Vangelovski</strong> (2009–2011) · GNU GPL v2 ·
@@ -117,6 +121,12 @@
     try { localStorage.setItem(INVERT_KEY, on ? '1' : '0'); } catch (e) {}
     document.getElementById('btn-invert').classList.toggle('on', on);
   }
+  // LIGHT / FLY buttons show the engine's per-pixel lighting (F6) and no-clip (F8) state
+  function syncModes() {
+    if (!ready || !Module._gens3_get_lighting) return;
+    document.getElementById('btn-light').classList.toggle('on', Module._gens3_get_lighting() === 1);
+    document.getElementById('btn-fly').classList.toggle('on', Module._gens3_get_noclip() === 1);
+  }
   function savedInvert() { try { return localStorage.getItem(INVERT_KEY) === '1'; } catch (e) { return false; } }
 
   // the game uses F5 (invert Y), F6 (lighting) and F8 (no-clip): keep the browser from
@@ -125,7 +135,13 @@
     if (e.key === 'F5' || e.key === 'F6' || e.key === 'F8') {
       e.preventDefault();
       if (e.key === 'F5') setTimeout(function () { setInvert(getInvert()); }, 100);	// save the toggled state
+      if (e.key === 'F6' || e.key === 'F8') setTimeout(syncModes, 100);	// keep LIGHT / FLY in step
     }
+  }, true);
+  // the engine reads F5/F8 in its 30 ms simulation step, so check again on release
+  window.addEventListener('keyup', function (e) {
+    if (e.key === 'F5') setTimeout(function () { setInvert(getInvert()); }, 100);
+    if (e.key === 'F6' || e.key === 'F8') setTimeout(syncModes, 100);
   }, true);
 
   // ---- start / pause overlay ----
@@ -203,6 +219,16 @@
 
     document.getElementById('btn-invert').addEventListener('pointerdown', function (e) {
       e.preventDefault(); e.stopPropagation(); setInvert(!getInvert());
+    });
+    document.getElementById('btn-light').addEventListener('pointerdown', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (ready && Module._gens3_toggle_lighting) Module._gens3_toggle_lighting();
+      syncModes();
+    });
+    document.getElementById('btn-fly').addEventListener('pointerdown', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (ready && Module._gens3_set_noclip) Module._gens3_set_noclip(Module._gens3_get_noclip() ? 0 : 1);
+      syncModes();
     });
 
     function jump(held) { jumpBtn.classList.toggle('down', held); if (ready && api('jump')) api('jump')(held ? 1 : 0); }

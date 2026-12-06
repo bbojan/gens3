@@ -45,6 +45,8 @@ static  CApp * GetInstance() { return s_pInstance; }
         void OnTouchMove(float fForward, float fStrafe);
         void OnTouchLook(int iDeltaX, int iDeltaY);
         void OnTouchJump(bool bHeld);
+        void TogglePerPixelLighting() { m_DrawGL.TogglePerPixelLighting(); }	// same as F6
+        bool IsPerPixelLighting() const { return m_DrawGL.IsPerPixelLighting(); }
 
 private:
 	void CalculateFrameRate();

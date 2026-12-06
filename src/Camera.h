@@ -62,6 +62,8 @@ public:
 	// inverted vertical look (F5); applies to mouse and touch look
 static	void		SetInvertMouse(bool bInvert);
 static	bool		IsInvertMouse();
+static	void		SetNoClip(bool bNoClipOn);	// same setting as F8
+static	bool		IsNoClip();
 
 private:
 	CVector		m_vPosition;

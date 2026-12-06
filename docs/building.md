@@ -43,7 +43,7 @@ Changes made for the port:
 | Keys | `SDL_GetKeyState` + `SDLK_*` → `SDL_GetKeyboardState` + `SDL_SCANCODE_*`. Esc quits natively and releases the mouse in the browser. F12 toggles desktop fullscreen |
 | GLU | `gluPerspective` / `gluLookAt` → equivalent matrices (`App.cpp`, `CCamera::GetViewMatrix`). `gluBuild2DMipmaps` → own power-of-two rescale + box-filter mipmaps (`ImageGL.cpp`) |
 | Renderer | Fixed-function immediate mode → vertex buffers and one shader pair that reproduces the original lighting (`DrawGL.cpp`, `Lighting.cpp`). `GLCompat.cpp`, the stand-ins for Emscripten's GL emulation, was removed |
-| Touch | `web/shell.html` drives exported functions (`gens3_touch_move`, `gens3_touch_look`, `gens3_touch_jump`, `gens3_set_invert_y`, `gens3_get_invert_y`) |
+| Touch | `web/shell.html` drives exported functions (`gens3_touch_move`, `gens3_touch_look`, `gens3_touch_jump`, `gens3_set_invert_y`, `gens3_get_invert_y`, `gens3_toggle_lighting`, `gens3_get_lighting`, `gens3_set_noclip`, `gens3_get_noclip`) |
 | Headers | `<SDL/SDL.h>` → `<SDL.h>`. GL headers as in the table above |
 | Debug | `GENS3_SCREENSHOT=out.ppm ./build/native/gens3` renders for 2 s without grabbing the mouse, saves the frame and quits |
 

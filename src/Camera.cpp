@@ -48,6 +48,8 @@ static bool bNoCl, bInvm;
 
 void CCamera::SetInvertMouse(bool bInvert) { bInvertMouse = bInvert; }
 bool CCamera::IsInvertMouse() { return bInvertMouse; }
+void CCamera::SetNoClip(bool bNoClipOn) { bNoClip = bNoClipOn; }
+bool CCamera::IsNoClip() { return bNoClip; }
 
 CCamera::CCamera()
 {

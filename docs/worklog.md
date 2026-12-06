@@ -54,6 +54,22 @@ in [prompts-log.md](prompts-log.md).
   GitHub Actions.
 - Set the repository's website (About box) to <https://bbojan.github.io/gens3/>.
 
+### LIGHT and FLY touch buttons
+- Touch had no way to reach F6 (lighting) or F8 (no-clip). Added LIGHT and FLY buttons
+  next to INV Y, and the exported functions `gens3_toggle_lighting`,
+  `gens3_get_lighting`, `gens3_set_noclip`, `gens3_get_noclip` (`CCamera::SetNoClip` /
+  `IsNoClip`, `CApp::TogglePerPixelLighting` / `IsPerPixelLighting`).
+- The buttons highlight while their mode is on and follow F5/F6/F8 presses too (the
+  page re-reads the state when the key is released).
+- **Verified** in the browser pane with 740×360 phone emulation: both buttons switch
+  the engine state and highlight; F8 and F6 on the keyboard update the buttons; no
+  console errors.
+- **Checked that F6 changes the image:** comparing frames, ignoring pixels that move
+  because of animation, per-pixel lighting changes 2.4% of the pixels at the start
+  position, by up to 24/255, and switching back restores the frame. The effect is
+  small there because the start position is far from the 3 lights.
+- Added `docs/history.md`, a description of every commit.
+
 ### License
 - The original source has no license file, only a GPL v2 notice ("version 2", not
   "or later") in every source header. Added the official GPL v2 text from gnu.org as

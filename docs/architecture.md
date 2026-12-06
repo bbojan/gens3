@@ -162,7 +162,8 @@ renderer differs from the old one by 0.00/255 on average (at most 1/255).
   (`SetAnalogMove`) that are added to the keyboard movement, and the JUMP button acts
   like Space (`SetJumpHeld`). Look drags add to the same relative motion as the mouse.
 - Inverted Y (F5 or the INV Y button) is one setting, `CCamera::SetInvertMouse`, so it
-  applies to both mouse and touch.
+  applies to both mouse and touch. No-clip (F8 or the FLY button) is likewise one
+  setting, `CCamera::SetNoClip`, and the LIGHT button calls the same toggle as F6.
 
 ### Animation (`CAnimObject::Animate`)
 

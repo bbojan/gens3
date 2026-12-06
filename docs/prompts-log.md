@@ -33,3 +33,6 @@ The user's requests to Claude in this project, word for word, oldest first.
 | 27 | 2026-12-07 | add the same licenses as original source in root folder |
 | 28 | 2026-12-07 | set up github pages for the web build |
 | 29 | 2026-12-07 | add the live link to the github repo description |
+| 30 | 2026-12-07 | are we missing f6 f8 in touch |
+| 31 | 2026-12-07 | document all commit build |
+| 32 | 2026-12-07 | is f6 working per pixel and per vertext ? |

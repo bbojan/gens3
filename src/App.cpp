@@ -220,6 +220,24 @@ EMSCRIPTEN_KEEPALIVE int gens3_get_invert_y()
 {
 	return CCamera::IsInvertMouse() ? 1 : 0;
 }
+// per-vertex (original) / per-pixel lighting, same as F6
+EMSCRIPTEN_KEEPALIVE void gens3_toggle_lighting()
+{
+	if (CApp::GetInstance()) CApp::GetInstance()->TogglePerPixelLighting();
+}
+EMSCRIPTEN_KEEPALIVE int gens3_get_lighting()
+{
+	return (CApp::GetInstance() && CApp::GetInstance()->IsPerPixelLighting()) ? 1 : 0;
+}
+// no-clip (fly through walls, no gravity), same setting as F8
+EMSCRIPTEN_KEEPALIVE void gens3_set_noclip(int iOn)
+{
+	CCamera::SetNoClip(iOn != 0);
+}
+EMSCRIPTEN_KEEPALIVE int gens3_get_noclip()
+{
+	return CCamera::IsNoClip() ? 1 : 0;
+}
 }
 #endif
 
