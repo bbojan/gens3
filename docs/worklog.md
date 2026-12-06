@@ -19,6 +19,8 @@ in [prompts-log.md](prompts-log.md).
   <https://bbojan.github.io/gens3/presentation/>.
 - **Verified** in the browser pane at desktop size, 375×812 and 812×375: no sideways
   overflow (wide grids and tables were fixed), all images load, no console errors.
+- The repository description on GitHub now ends with the presentation link (the
+  website field keeps the game link).
 
 ### Step 2: shader renderer (OpenGL 3.3 core / WebGL 2)
 - Rewrote `src/DrawGL.cpp` and `src/Lighting.cpp` around vertex buffers and one
