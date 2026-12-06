@@ -15,11 +15,11 @@ translation) through a naming convention in the level file.
 | | |
 |---|---|
 | Language | C++ (pre-C++11 style), ~4,400 lines in `.cpp`, ~1,900 in `.h` |
-| Platform layer | SDL 1.2 (window, input, timing) |
-| Rendering | OpenGL 1.x immediate mode + GLU (`gluPerspective`, `gluLookAt`, `gluBuild2DMipmaps`) |
+| Platform layer | SDL 1.2 originally; SDL2 since the port (window, input, timing) |
+| Rendering | OpenGL 1.x immediate mode (GLU originally, now removed); WebGL 1 through Emscripten's GL emulation in the browser |
 | Level format | 3ds Max ASE (subset) |
 | Textures | TGA (24/32-bit, 16-bit, RLE) |
-| Build | NetBeans-generated Makefiles, plus `src/Makefile_old`; MSVC 2008 on Windows |
+| Build | `make native` / `make web` (SDL2 port). The original NetBeans/MSVC 2008 build files are in the first git commit |
 
 ## Contents
 
@@ -45,8 +45,7 @@ textures/<name>.tga   one file per *BITMAP referenced by a material
 gens3.log             written at startup
 ```
 
-Neither `maps/` nor `textures/` is in this repository, so the engine cannot run until
-level assets are supplied.
+The original level and textures are in the repository (`maps/`, `textures/`).
 
 **Controls**
 

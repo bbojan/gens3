@@ -19,3 +19,6 @@ The user's requests to Claude in this project, word for word, oldest first.
 | 13 | 2026-12-06 | should we remove files like netbeans if we dont use them |
 | 14 | 2026-12-06 | yes option 1 then 2 not the typescript port |
 | 15 | 2026-12-06 | we should have had a commit before changes |
+| 16 | 2026-12-06 | Yes, remove them |
+| 17 | 2026-12-06 | commit |
+| 18 | 2026-12-06 | gitignore whats not needed |

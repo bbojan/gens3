@@ -2,16 +2,16 @@
 
 ## Current build (SDL2 port)
 
-The source now uses **SDL2** and no longer needs GLU. `port.mk` builds it:
+The source now uses **SDL2** and no longer needs GLU. The `Makefile` builds it:
 
 ```bash
-make -f port.mk native     # build/native/gens3; macOS needs: brew install sdl2
+make native     # build/native/gens3; macOS needs: brew install sdl2
 ./build/native/gens3       # run from the project root (it loads maps/ and textures/)
 ```
 
 ```bash
-make -f port.mk web        # build/web/index.html + .js + .wasm + .data; needs Emscripten (em++)
-make -f port.mk run-web    # build, then serve at http://localhost:8080
+make web        # build/web/index.html + .js + .wasm + .data; needs Emscripten (em++)
+make run-web    # build, then serve at http://localhost:8080
 ```
 
 The web build must be served over HTTP. Opening `index.html` directly from disk
@@ -32,59 +32,16 @@ Changes made for the port:
 | Headers | `<SDL/SDL.h>` → `<SDL.h>`. `<OpenGL/gl.h>` on macOS |
 | Debug | `GENS3_SCREENSHOT=out.ppm ./build/native/gens3` renders for 2 s without grabbing the mouse, saves the frame and quits |
 
-## Original instructions (from `src/Readme`)
+## Original build (SDL 1.2)
 
-- **Linux:** run `make` in the project root (NetBeans Makefiles), or use
-  `src/Makefile_old`. Needs SDL 1.2, OpenGL and GLU development packages.
-- **Windows:** Visual Studio 2008, following SDL 1.2's `VisualC.html`. `common.h`
-  links `OpenGL32`, `GLu32`, `SDL` and `SDLmain` with `#pragma comment(lib, …)`.
-
-### NetBeans build
-
-```bash
-make CONF=Debug      # or CONF=Release
-```
-
-This compiles each `src/*.cpp` and links with `-lSDL -lGL -lGLU` into
-`dist/<CONF>/<platform>/gens3`. `build/` and `dist/` are currently empty.
-
-### `src/Makefile_old`
-
-Note that it compiles with `gcc` rather than `g++` and does not link the C++ standard
-library, so you will probably need `CC=g++`:
-
-```bash
-cd src && make -f Makefile_old CC=g++
-```
+The original NetBeans project (`nbproject/` and its generated `Makefile`), and
+`src/Makefile_old`, were removed after the port. They are still in the first git
+commit, `328e265`. `src/Readme` describes that build: `make` on Linux with SDL 1.2,
+OpenGL and GLU, or Visual Studio 2008 on Windows.
 
 ## Running
 
-Run from a directory containing `maps/map00.ase` and `textures/` (at least
-`textures/nofile.tga`). Neither folder is in this repository. Check `gens3.log`
-in the working directory if the engine exits silently.
-
-## Building on a modern system
-
-The code is pre-C++11 and uses SDL 1.2, which is no longer maintained. To build it
-today:
-
-| Problem | Fix |
-|---|---|
-| SDL 1.2 is gone | Install **sdl12-compat** (SDL 1.2 API on top of SDL2): `brew install sdl12-compat`, or `apt install libsdl1.2-compat-dev` |
-| macOS GL headers | `<GL/gl.h>` / `<GL/glu.h>` → `<OpenGL/gl.h>` / `<OpenGL/glu.h>` on `__APPLE__`; link `-framework OpenGL` instead of `-lGL -lGLU` |
-| macOS deprecation warnings | Add `-DGL_SILENCE_DEPRECATION` |
-| `SDL_main` | SDL 1.2 renames `main`. Link `SDLmain` (from `sdl-config --libs`) |
-| `isnan` | `3DMath.h` uses bare `isnan`. Modern libstdc++ may need `std::isnan` or `<cmath>` |
-| `strTokens[n]` / `std::string::find` returning `size_t` into `int` | Warnings only; behaviour is unchanged |
-
-A minimal macOS command after installing `sdl12-compat` (not yet tested on this
-codebase):
-
-```bash
-cd src
-c++ -std=c++98 -DGL_SILENCE_DEPRECATION $(sdl-config --cflags) *.cpp \
-    $(sdl-config --libs) -framework OpenGL -o ../gens3
-```
-
-It still needs the header change in `common.h`. Apple's legacy OpenGL 2.1 context
-supports everything this engine uses, including immediate mode and GLU.
+Run the native build from the project root, because the engine loads `maps/map00.ase`
+and `textures/*.tga` from the current directory. It writes `gens3.log` there, which is
+the place to check if it exits silently. The web build bundles both folders into
+`build/web/index.data`.

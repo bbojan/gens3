@@ -1,19 +1,17 @@
-# Old Subversion metadata
-.svn/
+# Build output (make native / make web)
+build/
 
-# Build output
-build/Debug/
-build/Release/
-dist/Debug/
-dist/Release/
-src/*.o
-/gens3
-/Gens3
-build/native/
-build/web/
-
-# Runtime log
+# Runtime log written by the engine
 gens3.log
+
+# Local Claude Code settings (launch.json is shared)
+.claude/settings.local.json
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
 
 # macOS
 .DS_Store

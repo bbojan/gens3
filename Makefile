@@ -1,128 +1,63 @@
+# Build Gens3 on SDL2, natively or for the browser with Emscripten.
 #
-#  There exist several targets which are by default empty and which can be 
-#  used for execution of your targets. These targets are usually executed 
-#  before and after some main targets. They are: 
+#   make native     ->  build/native/gens3   (run it from the project root)
+#   make web        ->  build/web/index.html (serve build/web over http)
+#   make run-web    ->  build, then serve it at http://localhost:8080
+#   make clean
 #
-#     .build-pre:              called before 'build' target
-#     .build-post:             called after 'build' target
-#     .clean-pre:              called before 'clean' target
-#     .clean-post:             called after 'clean' target
-#     .clobber-pre:            called before 'clobber' target
-#     .clobber-post:           called after 'clobber' target
-#     .all-pre:                called before 'all' target
-#     .all-post:               called after 'all' target
-#     .help-pre:               called before 'help' target
-#     .help-post:              called after 'help' target
-#
-#  Targets beginning with '.' are not intended to be called on their own.
-#
-#  Main targets can be executed directly, and they are:
-#  
-#     build                    build a specific configuration
-#     clean                    remove built files from a configuration
-#     clobber                  remove all built files
-#     all                      build all configurations
-#     help                     print help mesage
-#  
-#  Targets .build-impl, .clean-impl, .clobber-impl, .all-impl, and
-#  .help-impl are implemented in nbproject/makefile-impl.mk.
-#
-#  Available make variables:
-#
-#     CND_BASEDIR                base directory for relative paths
-#     CND_DISTDIR                default top distribution directory (build artifacts)
-#     CND_BUILDDIR               default top build directory (object files, ...)
-#     CONF                       name of current configuration
-#     CND_PLATFORM_${CONF}       platform name (current configuration)
-#     CND_ARTIFACT_DIR_${CONF}   directory of build artifact (current configuration)
-#     CND_ARTIFACT_NAME_${CONF}  name of build artifact (current configuration)
-#     CND_ARTIFACT_PATH_${CONF}  path to build artifact (current configuration)
-#     CND_PACKAGE_DIR_${CONF}    directory of package (current configuration)
-#     CND_PACKAGE_NAME_${CONF}   name of package (current configuration)
-#     CND_PACKAGE_PATH_${CONF}   path to package (current configuration)
-#
-# NOCDDL
+# The original SDL 1.2 / NetBeans build files are in the first git commit (328e265).
 
+.DEFAULT_GOAL := native
 
-# Environment 
-MKDIR=mkdir
-CP=cp
-CCADMIN=CCadmin
+SRC      := $(wildcard src/*.cpp)
+CXXFLAGS := -std=c++11 -O2 -Wall -Wno-sign-compare -Wno-unused-variable -Wno-unused-but-set-variable
 
+# ---- native (macOS / Linux) --------------------------------------------------
+NATIVE_DIR := build/native
+NATIVE_OBJ := $(patsubst src/%.cpp,$(NATIVE_DIR)/%.o,$(SRC))
+UNAME := $(shell uname -s)
+ifeq ($(UNAME),Darwin)
+  GL_LIBS := -framework OpenGL
+else
+  GL_LIBS := -lGL
+endif
 
-# build
-build: .build-post
+native: $(NATIVE_DIR)/gens3
 
-.build-pre:
-# Add your pre 'build' code here...
+$(NATIVE_DIR)/gens3: $(NATIVE_OBJ)
+	$(CXX) $^ $(shell sdl2-config --libs) $(GL_LIBS) -o $@
 
-.build-post: .build-impl
-# Add your post 'build' code here...
+$(NATIVE_DIR)/%.o: src/%.cpp src/*.h | $(NATIVE_DIR)
+	$(CXX) $(CXXFLAGS) $(shell sdl2-config --cflags) -c $< -o $@
 
+$(NATIVE_DIR):
+	mkdir -p $@
 
-# clean
-clean: .clean-post
+# ---- web (Emscripten) ---------------------------------------------------------
+WEB_DIR := build/web
+EMCXX   := em++
+WEB_FLAGS := -sUSE_SDL=2
+WEB_LINK  := -sUSE_SDL=2 -sLEGACY_GL_EMULATION=1 -sGL_UNSAFE_OPTS=0 \
+             -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB \
+             --preload-file maps --preload-file textures \
+             --shell-file web/shell.html
+WEB_OBJ := $(patsubst src/%.cpp,$(WEB_DIR)/obj/%.o,$(SRC))
 
-.clean-pre:
-# Add your pre 'clean' code here...
+web: $(WEB_DIR)/index.html
 
-.clean-post: .clean-impl
-# Add your post 'clean' code here...
+$(WEB_DIR)/index.html: $(WEB_OBJ) web/shell.html $(wildcard maps/*) $(wildcard textures/*)
+	$(EMCXX) $(WEB_OBJ) $(WEB_LINK) -o $@
 
+$(WEB_DIR)/obj/%.o: src/%.cpp src/*.h | $(WEB_DIR)/obj
+	$(EMCXX) $(CXXFLAGS) $(WEB_FLAGS) -c $< -o $@
 
-# clobber
-clobber: .clobber-post
+$(WEB_DIR)/obj:
+	mkdir -p $@
 
-.clobber-pre:
-# Add your pre 'clobber' code here...
+run-web: web
+	cd $(WEB_DIR) && python3 -m http.server 8080
 
-.clobber-post: .clobber-impl
-# Add your post 'clobber' code here...
+clean:
+	rm -rf build/native build/web
 
-
-# all
-all: .all-post
-
-.all-pre:
-# Add your pre 'all' code here...
-
-.all-post: .all-impl
-# Add your post 'all' code here...
-
-
-# build tests
-build-tests: .build-tests-post
-
-.build-tests-pre:
-# Add your pre 'build-tests' code here...
-
-.build-tests-post: .build-tests-impl
-# Add your post 'build-tests' code here...
-
-
-# run tests
-test: .test-post
-
-.test-pre:
-# Add your pre 'test' code here...
-
-.test-post: .test-impl
-# Add your post 'test' code here...
-
-
-# help
-help: .help-post
-
-.help-pre:
-# Add your pre 'help' code here...
-
-.help-post: .help-impl
-# Add your post 'help' code here...
-
-
-
-# include project implementation makefile
-include nbproject/Makefile-impl.mk
-
-# include project make variables
-include nbproject/Makefile-variables.mk
+.PHONY: native web run-web clean

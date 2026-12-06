@@ -5,6 +5,19 @@ in [prompts-log.md](prompts-log.md).
 
 ## 2026-12-06
 
+### Cleanup of the old build system
+- Removed the NetBeans project (`nbproject/`, its generated root `Makefile`) and
+  `src/Makefile_old` with `git rm`; they remain in commit `328e265`. Deleted the SVN
+  metadata (`.svn/` in the root, `src/`, `nbproject/`, `build/`, `dist/`) and the empty
+  `dist/` folder. Those were untracked, and their contents equal commit `328e265`.
+- `port.mk` → `Makefile`, with `native` as the default goal: `make`, `make web`,
+  `make run-web`, `make clean`.
+- `.gitignore` reduced to what this project produces: `build/`, `gens3.log`,
+  `.claude/settings.local.json`, editor files, `.DS_Store`.
+- Updated `docs/README.md` and `docs/building.md` (new commands; assets are in the
+  repo; dropped the outdated SDL 1.2 build advice).
+- Verified `make clean && make` and `make web`: both build with no errors or warnings.
+
 ### Web build running, git history
 - Installed Emscripten 7.0.1 with `brew install --ignore-dependencies emscripten` (the
   user's choice; 1.1 GB). Homebrew's `node` and `openjdk` were skipped. Changed
