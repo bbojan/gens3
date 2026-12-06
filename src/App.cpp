@@ -58,6 +58,7 @@ CApp * CApp::s_pInstance = NULL;
 static const char * g_pScreenshotFile = NULL;
 static Uint32 g_uScreenshotMs = 2000;	// GENS3_SCREENSHOT_MS
 static bool g_bAutoFire = false;		// GENS3_FIRE=1: hold the trigger for the first 1.2 s
+static bool g_bHideGun = false;			// GENS3_NOGUN=1: don't draw the gun (screenshots of the level)
 
 static void SaveScreenshotPPM(const char * pFile, int w, int h)
 {
@@ -187,6 +188,7 @@ bool CApp::OnInit()
 	}
 	if (getenv("GENS3_SCREENSHOT_MS")) g_uScreenshotMs = (Uint32)atoi(getenv("GENS3_SCREENSHOT_MS"));
 	g_bAutoFire = getenv("GENS3_FIRE") != NULL;
+	g_bHideGun = getenv("GENS3_NOGUN") != NULL;
 	g_pScreenshotFile = getenv("GENS3_SCREENSHOT");
 	if (!g_pScreenshotFile)
 #endif
@@ -534,6 +536,9 @@ void CApp::OnRender()
 	m_DrawGL.DrawTransparentSurfaces(m_pScene);
 
 	// the gun, over everything else
+#ifndef __EMSCRIPTEN__
+	if (!g_bHideGun)
+#endif
 	{
 		CVector vPos = m_Camera.GetPositionVector();
 		CVector vForward = Normalize(m_Camera.GetViewVector() - vPos);

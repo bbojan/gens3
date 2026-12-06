@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gens3: from a 2011 C++ engine to the browser</title>
+<meta name="description" content="How Dimitar Vangelovski's Gens3 3D engine was documented, ported to WebAssembly and WebGL 2, and extended with touch controls, enhanced lighting and a light-ball shotgun.">
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #131a22; --panel2: #18212b; --line: #2a3542; --text: #e6edf3; --muted: #93a1b0;
+    --cyan: #4fd1e0; --orange: #ff8a4c; --purple: #a78bfa; --green: #56d364; --red: #ff6b6b; --yellow: #f2cc60;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 400 clamp(15px, 1.55vw, 21px)/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  a { color: var(--cyan); }
+  #deck { position: fixed; inset: 0; }
+  .slide { position: absolute; inset: 0; padding: clamp(18px, 4vh, 48px) clamp(18px, 5vw, 80px) 84px;
+    overflow-y: auto; overflow-x: hidden; opacity: 0; visibility: hidden; transform: translateX(40px);
+    transition: opacity .35s ease, transform .35s ease, visibility 0s linear .35s; touch-action: pan-y;
+    display: flex; flex-direction: column; }
+  .slide.active { opacity: 1; visibility: visible; transform: none; transition: opacity .35s ease, transform .35s ease; }
+  .slide.past { transform: translateX(-40px); }
+  .inner { width: 100%; max-width: 1180px; margin: auto; }
+  h1 { font-size: clamp(30px, 5vw, 66px); line-height: 1.1; margin: 0 0 .3em; letter-spacing: -.01em; }
+  h2 { font-size: clamp(22px, 3.1vw, 40px); line-height: 1.15; margin: 0 0 .55em; }
+  h2 small, .kicker { display: block; font-size: .5em; color: var(--cyan); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin-bottom: .35em; }
+  h3 { font-size: 1.05em; margin: .2em 0 .4em; color: var(--cyan); }
+  p { margin: .35em 0 .7em; }
+  ul { margin: .2em 0 .8em; padding-left: 1.2em; }
+  li { margin: .25em 0; }
+  li::marker { color: var(--cyan); }
+  .muted { color: var(--muted); }
+  .lead { font-size: 1.2em; color: #c9d4df; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(16px, 3vw, 40px); align-items: center; }
+  .two.top { align-items: start; }
+  .two > *, .three > *, .four > * { min-width: 0; }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(12px, 2vw, 24px); }
+  .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(10px, 1.6vw, 20px); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .8em 1em; }
+  .card.c { border-color: rgba(79,209,224,.5); } .card.o { border-color: rgba(255,138,76,.55); }
+  .card.p { border-color: rgba(167,139,250,.55); } .card.g { border-color: rgba(86,211,100,.5); } .card.r { border-color: rgba(255,107,107,.55); }
+  .big { font-size: 2.2em; font-weight: 700; line-height: 1.05; }
+  .stat .big { color: var(--cyan); }
+  .stat div:last-child { color: var(--muted); font-size: .85em; }
+  table { border-collapse: collapse; width: 100%; font-size: .9em; }
+  th, td { text-align: left; padding: .45em .6em; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--cyan); font-weight: 600; }
+  code, pre, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: var(--panel2); border-radius: 5px; padding: .05em .35em; font-size: .88em; }
+  pre { background: #0f151c; border: 1px solid var(--line); border-radius: 10px; padding: .8em 1em; font-size: clamp(11px, 1.1vw, 15px);
+    line-height: 1.45; overflow-x: auto; margin: .3em 0 .8em; }
+  pre .k { color: var(--purple); } pre .c { color: #6e7f90; } pre .s { color: var(--green); } pre .n { color: var(--orange); }
+  kbd { background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 .35em; font-size: .85em; }
+  figure { margin: 0; }
+  figure img { width: 100%; max-height: 58vh; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: #000; display: block; }
+  figcaption { color: var(--muted); font-size: .8em; margin-top: .4em; }
+  .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .gallery img { max-height: 30vh; }
+  svg.dg { width: 100%; height: auto; max-height: 62vh; display: block; }
+  .dg text { fill: var(--text); font: 15px system-ui, -apple-system, sans-serif; }
+  .dg .s { fill: var(--muted); font-size: 12.5px; }
+  .dg .m { font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+  .dg .b { fill: var(--panel); stroke: #3b4756; stroke-width: 1.5; }
+  .dg .bc { fill: #0d2a30; stroke: var(--cyan); stroke-width: 1.5; }
+  .dg .bo { fill: #2c180e; stroke: var(--orange); stroke-width: 1.5; }
+  .dg .bp { fill: #1e1636; stroke: var(--purple); stroke-width: 1.5; }
+  .dg .bg { fill: #10281a; stroke: var(--green); stroke-width: 1.5; }
+  .dg .br { fill: #2d1214; stroke: var(--red); stroke-width: 1.5; }
+  .dg .a { stroke: #8b98a7; stroke-width: 1.8; fill: none; marker-end: url(#ah); }
+  .dg .ac { stroke: var(--cyan); stroke-width: 2; fill: none; marker-end: url(#ahc); }
+  .dg .ao { stroke: var(--orange); stroke-width: 2; fill: none; marker-end: url(#aho); }
+  .dg .grid { stroke: #222c37; stroke-width: 1; }
+  .pill { display: inline-block; padding: .1em .6em; border-radius: 999px; font-size: .78em; border: 1px solid var(--line); background: var(--panel2); margin: .1em .2em .1em 0; }
+  .pill.c { border-color: var(--cyan); color: var(--cyan); } .pill.o { border-color: var(--orange); color: var(--orange); }
+  .pill.g { border-color: var(--green); color: var(--green); } .pill.p { border-color: var(--purple); color: var(--purple); }
+  .quote { border-left: 3px solid var(--orange); padding: .2em .9em; margin: .5em 0; color: #f0d9cc; font-style: italic; background: rgba(255,138,76,.06); border-radius: 0 8px 8px 0; }
+  .ok { color: var(--green); } .bad { color: var(--red); } .warn { color: var(--yellow); }
+  /* title + section slides */
+  .slide.hero { background: center/cover no-repeat; }
+  .slide.hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,15,20,.95) 0%, rgba(11,15,20,.75) 55%, rgba(11,15,20,.35) 100%); }
+  .slide.hero .inner { position: relative; }
+  .section-slide .num { font-size: clamp(60px, 12vw, 160px); font-weight: 800; line-height: 1; color: transparent; -webkit-text-stroke: 2px var(--cyan); opacity: .8; }
+  .section-slide h1 { margin-top: .1em; }
+  /* UI */
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 max(12px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
+    background: linear-gradient(0deg, rgba(11,15,20,.96), rgba(11,15,20,.7)); z-index: 10; gap: 8px; }
+  #bar button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; height: 42px; min-width: 48px;
+    font: inherit; font-size: 15px; padding: 0 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #bar button:hover { border-color: var(--cyan); }
+  #count { font-variant-numeric: tabular-nums; min-width: 92px; }
+  #bar .mid { display: flex; gap: 8px; align-items: center; }
+  #progress { position: fixed; top: 0; left: 0; height: 3px; background: linear-gradient(90deg, var(--cyan), var(--purple), var(--orange)); z-index: 11; transition: width .3s; }
+  #toc { position: fixed; inset: 0 0 64px 0; background: rgba(11,15,20,.97); z-index: 9; overflow-y: auto; padding: 24px clamp(16px, 5vw, 80px); display: none; }
+  #toc.open { display: block; }
+  #toc h2 { margin-top: 0; }
+  #toc ol { columns: 3 260px; column-gap: 32px; padding-left: 2.4em; margin: 0; }
+  #toc li { break-inside: avoid; cursor: pointer; padding: .15em 0; }
+  #toc li:hover, #toc li.cur { color: var(--cyan); }
+  #toc li.sec { font-weight: 700; color: var(--orange); }
+  #hint { position: fixed; top: 10px; right: 14px; color: var(--muted); font-size: 12px; z-index: 8; opacity: .8; pointer-events: none; }
+  @media (max-width: 760px) {
+    .two, .three { grid-template-columns: 1fr; }
+    .four { grid-template-columns: 1fr 1fr; }
+    .gallery { grid-template-columns: 1fr 1fr; }
+    .slide { padding-bottom: 92px; }
+    #hint { display: none; }
+    #bar .hide-s { display: none; }
+    figure img { max-height: 42vh; }
+    table { display: block; overflow-x: auto; }
+  }
+  @media (max-height: 520px) and (orientation: landscape) {
+    html, body { font-size: 14px; }
+    figure img { max-height: 48vh; }
+    svg.dg { max-height: 56vh; }
+  }
+  @media print { #bar, #progress, #hint { display: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b98a7"/></marker>
+    <marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4fd1e0"/></marker>
+    <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff8a4c"/></marker>
+  </defs>
+</svg>
+<div id="progress"></div>
+<div id="hint">← → / swipe · T slide list · F fullscreen</div>
+<main id="deck">
+
+<!-- ============================== 1 TITLE ============================== -->
+<section class="slide hero" style="background-image:url(img/shotgun-hall.jpg)" data-title="Title">
+  <div class="inner">
+    <div class="kicker">A porting story · December 2026</div>
+    <h1>Gens3<br>from a 2011 C++ engine<br>to your browser</h1>
+    <p class="lead">Documenting Dimitar Vangelovski's Gens3 3D engine, porting it to WebAssembly and WebGL 2, and adding touch controls, enhanced lighting and a shotgun that fires light.</p>
+    <p><a href="https://bbojan.github.io/gens3/">bbojan.github.io/gens3</a> · <a href="https://github.com/bbojan/gens3">github.com/bbojan/gens3</a></p>
+    <p class="muted">Use ← → or swipe · tap the counter for the slide list</p>
+  </div>
+</section>
+
+<!-- ============================== 2 CREDITS ============================== -->
+<section class="slide" data-title="Credits and license">
+  <div class="inner">
+    <h2><small>First things first</small>Credits</h2>
+    <div class="two top">
+      <div class="card c">
+        <h3>Original author</h3>
+        <p><b>Dimitar Vangelovski</b> wrote the Gens3 3D Engine (2009–2011): the engine source, the level <code>map00.ase</code> ("Gens3 World", built in 3ds Max) and all of its textures.</p>
+        <p>Originally hosted on Google Code:<br>
+          <a href="https://code.google.com/archive/p/gens3/source/default/source">source</a> ·
+          <a href="https://code.google.com/archive/p/gens3/downloads">downloads</a></p>
+      </div>
+      <div class="card g">
+        <h3>License</h3>
+        <p>Free software under the <b>GNU General Public License, version 2</b>, as every source file's header says. The original shipped only those per-file notices; the port adds the full text as <code>LICENSE</code>.</p>
+        <p>All changes in this port are distributed under the same terms, and the original copyright notices are unchanged.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 3 AGENDA ============================== -->
+<section class="slide" data-title="Agenda">
+  <div class="inner">
+    <h2><small>64 slides in 8 parts</small>Agenda</h2>
+    <div class="four">
+      <div class="card c" data-go="5"><div class="big">1</div>The engine we had</div>
+      <div class="card" data-go="18"><div class="big">2</div>How we worked</div>
+      <div class="card" data-go="26"><div class="big">3</div>Step 1: SDL2 + Emscripten</div>
+      <div class="card" data-go="36"><div class="big">4</div>Step 2: our own renderer</div>
+      <div class="card" data-go="44"><div class="big">5</div>Phones and the web page</div>
+      <div class="card p" data-go="49"><div class="big">6</div>Enhanced lighting</div>
+      <div class="card o" data-go="54"><div class="big">7</div>The light shotgun</div>
+      <div class="card g" data-go="60"><div class="big">8</div>Shipping it</div>
+    </div>
+    <p class="muted" style="margin-top:1em">Everything here comes from the project's documentation (<code>docs/</code>), the work log and the prompts log, plus screenshots rendered by the engine itself.</p>
+  </div>
+</section>
+
+<!-- ============================== 4 PLAY ============================== -->
+<section class="slide" data-title="Play it now">
+  <div class="inner two">
+    <div>
+      <h2><small>Before we start</small>Play it now</h2>
+      <p class="lead"><a href="https://bbojan.github.io/gens3/">bbojan.github.io/gens3</a></p>
+      <table>
+        <tr><th>Desktop</th><th>Phone / tablet</th></tr>
+        <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + mouse</td><td>left thumb: joystick · right thumb: look</td></tr>
+        <tr><td>click or <kbd>F</kbd>: fire</td><td>FIRE</td></tr>
+        <tr><td><kbd>Space</kbd>: jump</td><td>JUMP</td></tr>
+        <tr><td><kbd>F6</kbd> lighting · <kbd>F8</kbd> no-clip · <kbd>F5</kbd> invert Y</td><td>LIGHT · FLY · INV Y</td></tr>
+      </table>
+      <p class="muted">Touch controls switch on by themselves on touch screens.</p>
+    </div>
+    <figure><img src="img/web-desktop.jpg" alt="The web page with the click to play overlay" loading="lazy"><figcaption>The web build in a desktop browser</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================== 5 PART 1 ============================== -->
+<section class="slide hero section-slide" style="background-image:url(img/hall-original.jpg)" data-title="Part 1 · The engine we had" data-section="1">
+  <div class="inner">
+    <div class="num">1</div>
+    <h1>The engine we had</h1>
+    <p class="lead">A small, complete first-person engine from 2011: SDL 1.2, OpenGL 1.x, one level exported from 3ds Max.</p>
+  </div>
+</section>
+
+<!-- ============================== 6 AT A GLANCE ============================== -->
+<section class="slide" data-title="Gens3 at a glance">
+  <div class="inner">
+    <h2><small>The starting point</small>Gens3 v0.5.5 beta at a glance</h2>
+    <div class="four" style="margin-bottom:1em">
+      <div class="card stat"><div class="big">4,358</div><div>lines of C++ in <code>.cpp</code></div></div>
+      <div class="card stat"><div class="big">1,937</div><div>lines in headers</div></div>
+      <div class="card stat"><div class="big">r9</div><div>SVN revision, last commit 2011-08-28</div></div>
+      <div class="card stat"><div class="big">GPL v2</div><div>free software</div></div>
+    </div>
+    <div class="three">
+      <div class="card"><h3>Platform</h3>SDL 1.2: window, input, timing. A blocking <code>while (running)</code> loop with a 30 ms busy-wait.</div>
+      <div class="card"><h3>Rendering</h3>Fixed-function OpenGL 1.x in immediate mode (<code>glBegin/glEnd</code>), GLU for the camera and mipmaps.</div>
+      <div class="card"><h3>Build</h3>NetBeans makefiles on Linux, Visual Studio 2008 on Windows. Pre-C++11 style, Hungarian names (<code>m_pScene</code>).</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 7 MODULE MAP ============================== -->
+<section class="slide" data-title="Module map">
+  <div class="inner">
+    <h2><small>Architecture</small>Module map</h2>
+    <svg class="dg" viewBox="0 0 920 420" role="img" aria-label="Module diagram">
+      <rect class="bc" x="385" y="14" width="150" height="44" rx="8"/><text x="460" y="42" text-anchor="middle">main()</text>
+      <rect class="bc" x="385" y="96" width="150" height="48" rx="8"/><text x="460" y="118" text-anchor="middle">CApp</text><text class="s" x="460" y="135" text-anchor="middle">window, loop, timing</text>
+      <path class="a" d="M460,58 V94"/>
+      <rect class="b" x="20" y="200" width="190" height="56" rx="8"/><text x="115" y="224" text-anchor="middle">CLoaderASE</text><text class="s" x="115" y="242" text-anchor="middle">line-by-line ASE parser</text>
+      <rect class="b" x="245" y="200" width="190" height="56" rx="8"/><text x="340" y="224" text-anchor="middle">CImageGL</text><text class="s" x="340" y="242" text-anchor="middle">TGA → GL textures</text>
+      <rect class="b" x="485" y="200" width="190" height="56" rx="8"/><text x="580" y="224" text-anchor="middle">CDrawGL</text><text class="s" x="580" y="242" text-anchor="middle">renderer</text>
+      <rect class="b" x="710" y="200" width="190" height="56" rx="8"/><text x="805" y="224" text-anchor="middle">CCamera</text><text class="s" x="805" y="242" text-anchor="middle">input, movement, collision</text>
+      <path class="a" d="M430,144 L130,198"/><path class="a" d="M450,144 L345,198"/><path class="a" d="M470,144 L575,198"/><path class="a" d="M490,144 L800,198"/>
+      <rect class="bg" x="70" y="330" width="200" height="60" rx="8"/><text x="170" y="355" text-anchor="middle">CScene</text><text class="s" x="170" y="374" text-anchor="middle">materials · meshes · lights · anims</text>
+      <rect class="b" x="400" y="330" width="150" height="60" rx="8"/><text x="475" y="355" text-anchor="middle">Lighting</text><text class="s" x="475" y="374" text-anchor="middle">materials + lights</text>
+      <rect class="b" x="570" y="330" width="150" height="60" rx="8"/><text x="645" y="355" text-anchor="middle">CAnimObject</text><text class="s" x="645" y="374" text-anchor="middle">rotate / translate</text>
+      <rect class="b" x="745" y="330" width="150" height="60" rx="8"/><text x="820" y="355" text-anchor="middle">3DMath</text><text class="s" x="820" y="374" text-anchor="middle">vectors, collision</text>
+      <path class="a" d="M115,256 L160,328"/><path class="a" d="M330,256 L200,328"/><path class="a" d="M560,256 L490,328"/><path class="a" d="M600,256 L640,328"/><path class="a" d="M815,256 L820,328"/>
+      <path class="a" d="M700,360 L722,360" style="display:none"/>
+      <path class="a" d="M485,240 C300,300 290,330 272,345"/>
+    </svg>
+    <p class="muted">All source lives flat in <code>src/</code>: about 30 classes, one per file pair.</p>
+  </div>
+</section>
+
+<!-- ============================== 8 DATA MODEL ============================== -->
+<section class="slide" data-title="Data model">
+  <div class="inner two top">
+    <div>
+      <h2><small>Architecture</small>Data model</h2>
+<pre>CScene
+├── vector&lt;CMaterial*&gt;      by *MATERIAL_REF
+│   ├── CMapDiffuse*       texture, transparent flag
+│   └── vector&lt;CSubMaterial*&gt;  by face *MESH_MTLID
+├── vector&lt;CGeomObject*&gt;
+│   └── CMesh*
+│       ├── vector&lt;CVertex&gt;       positions
+│       ├── vector&lt;CMeshFace&gt;     3 indices + material ID
+│       ├── vector&lt;CMeshFaceNormal&gt;  <span class="c">parsed, unused (2011)</span>
+│       ├── CMeshTVertList*       UVW coordinates
+│       └── CMeshTFaceList*       texture faces
+├── vector&lt;CLightObject*&gt;   position, colour, intensity
+└── vector&lt;CAnimObject*&gt;    original vertices + params</pre>
+    </div>
+    <div>
+      <ul>
+        <li>Everything is allocated with <code>new</code> and held by raw pointers; <code>CScene</code>'s destructor deletes downward.</li>
+        <li>Most getters return <code>std::vector</code> <b>by value</b>, so loops copy whole vectors.</li>
+        <li>A material and all its sub-materials share <b>one</b> <code>CMapDiffuse</code>: a latent bug (more on slide 16).</li>
+        <li>The level's smooth normals are parsed but never used. Part 6 puts them to work.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 9 STARTUP + LOOP ============================== -->
+<section class="slide" data-title="Startup and the 2011 frame loop">
+  <div class="inner two top">
+    <div>
+      <h2><small>Architecture</small>Startup and the 2011 frame loop</h2>
+      <ol>
+        <li>Open <code>gens3.log</code>, <code>SDL_Init</code>, pick a video mode</li>
+        <li><code>SDL_SetVideoMode</code>: RGB 5-5-5, 16-bit depth</li>
+        <li>Parse <code>maps/map00.ase</code> into a <code>CScene</code></li>
+        <li>Load <code>textures/*.tga</code> (fallback <code>nofile.tga</code>)</li>
+        <li>Collect transparent faces, set up 8 GL lights</li>
+        <li>Camera at (10, 0, 10), hide the cursor, loop</li>
+      </ol>
+    </div>
+    <svg class="dg" viewBox="0 0 440 430" role="img" aria-label="Original frame loop">
+      <g>
+        <rect class="b" x="40" y="10" width="300" height="38" rx="7"/><text x="190" y="34" text-anchor="middle">poll SDL events</text>
+        <rect class="b" x="40" y="60" width="300" height="38" rx="7"/><text x="190" y="84" text-anchor="middle">camera: mouse look + keys</text>
+        <rect class="b" x="40" y="110" width="300" height="38" rx="7"/><text x="190" y="134" text-anchor="middle">animate objects (per frame)</text>
+        <rect class="b" x="40" y="160" width="300" height="38" rx="7"/><text x="190" y="184" text-anchor="middle">collision vs every triangle</text>
+        <rect class="b" x="40" y="210" width="300" height="38" rx="7"/><text x="190" y="234" text-anchor="middle">gluLookAt + glLight positions</text>
+        <rect class="b" x="40" y="260" width="300" height="38" rx="7"/><text x="190" y="284" text-anchor="middle">draw opaque, then sorted transparent</text>
+        <rect class="b" x="40" y="310" width="300" height="38" rx="7"/><text x="190" y="334" text-anchor="middle">SDL_GL_SwapBuffers</text>
+        <rect class="br" x="40" y="360" width="300" height="44" rx="7"/><text x="190" y="380" text-anchor="middle">busy-wait until 30 ms passed</text><text class="s" x="190" y="397" text-anchor="middle">one CPU core at 100%</text>
+        <path class="a" d="M190,48 V58 M190,98 V108 M190,148 V158 M190,198 V208 M190,248 V258 M190,298 V308 M190,348 V358"/>
+        <path class="ao" d="M340,382 H400 V29 H344"/>
+        <text class="s" x="406" y="210" transform="rotate(90 406 210)" text-anchor="middle">~33 FPS cap</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 10 RENDERING 2011 ============================== -->
+<section class="slide" data-title="Rendering and lighting in 2011">
+  <div class="inner two top">
+    <div>
+      <h2><small>Architecture</small>Rendering in 2011</h2>
+      <ul>
+        <li><b>Immediate mode</b>: one <code>glBegin(GL_TRIANGLES)</code>, reopened at every texture change; <code>glNormal3f</code> / <code>glTexCoord2f</code> / <code>glVertex3f</code> per vertex.</li>
+        <li><b>Normals recalculated every frame</b> from each triangle: flat shading.</li>
+        <li><b>Materials → <code>glMaterial</code></b>: specular × <code>SHINESTRENGTH×100</code>, shininess <code>SHINE×128</code>, self-illumination → emission.</li>
+        <li><b>Lights → <code>glLight</code></b>: up to 8 point lights, ambient = 10% of the colour, attenuation <code>1 + d²/LIGHT_INTENS</code>.</li>
+        <li><b>Transparent faces</b>: sorted, blended, two-sided, depth writes off.</li>
+      </ul>
+    </div>
+    <div class="card c">
+      <h3>The fixed-function lighting equation</h3>
+<pre>colour = emission
+       + Σ<span class="c"> over lights</span> att · (ambient
+                         + max(N·L, 0) · diffuse
+                         + (N·H)<sup>shininess</sup> · specular)
+
+att    = 1 / (1 + kq · d²)     kq = 1 / LIGHT_INTENS
+pixel  = clamp(colour) × texture    <span class="c">(GL_MODULATE)</span></pre>
+      <p class="muted">Computed per vertex and interpolated (Gouraud). This exact formula comes back in part 4, as a shader.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 11 COLLISION ============================== -->
+<section class="slide" data-title="Collision">
+  <div class="inner two">
+    <div>
+      <h2><small>Architecture</small>Collision: a sphere against everything</h2>
+      <ul>
+        <li>The player is a sphere of radius <b>2.5</b> at the camera.</li>
+        <li><b>Brute force</b>: every frame, every triangle in the scene is tested.</li>
+        <li>Plane classification → point-in-triangle (angle sum) → push out along the normal; else edge tests.</li>
+        <li>Normal within 60° of vertical = ground. Fall speed <code>9.81 × timer</code>.</li>
+        <li>Jump: +0.33 units per frame while held: no impulse.</li>
+      </ul>
+    </div>
+    <svg class="dg" viewBox="0 0 460 340" role="img" aria-label="Sphere pushed out of a plane">
+      <line x1="20" y1="250" x2="440" y2="250" stroke="#8b98a7" stroke-width="3"/>
+      <text class="s" x="30" y="275">triangle plane</text>
+      <circle cx="230" cy="215" r="70" fill="rgba(255,107,107,.12)" stroke="#ff6b6b" stroke-dasharray="5 4"/>
+      <text class="s" x="300" y="160" fill="#ff6b6b">penetrating</text>
+      <circle cx="230" cy="180" r="70" fill="rgba(79,209,224,.12)" stroke="#4fd1e0" stroke-width="2"/>
+      <text x="300" y="120" fill="#4fd1e0">pushed out</text>
+      <circle cx="230" cy="180" r="4" fill="#4fd1e0"/>
+      <path class="ao" d="M230,250 V120"/><text x="240" y="110" fill="#ff8a4c">N</text>
+      <path class="a" d="M150,215 V182"/><text class="s" x="70" y="205">depth = r − dist</text>
+      <text class="s" x="140" y="322">r = 2.5 · tested against all 7,965 triangles</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 12 ANIMATION ============================== -->
+<section class="slide" data-title="Animation by naming convention">
+  <div class="inner">
+    <h2><small>Level format</small>Animation by naming convention</h2>
+    <p>The exporter's animation tracks are ignored. Instead, an object moves because of its <b>name</b> (or its parent's name):</p>
+    <svg class="dg" viewBox="0 0 900 300" role="img" aria-label="Anatomy of animation names">
+      <g class="m">
+        <rect class="bc" x="20" y="20" width="90" height="44" rx="6"/><text class="m" x="65" y="48" text-anchor="middle">Fan1</text>
+        <rect class="bo" x="120" y="20" width="110" height="44" rx="6"/><text class="m" x="175" y="48" text-anchor="middle">Rotate</text>
+        <rect class="bp" x="240" y="20" width="120" height="44" rx="6"/><text class="m" x="300" y="48" text-anchor="middle">0 15 0</text>
+        <rect class="bg" x="370" y="20" width="170" height="44" rx="6"/><text class="m" x="455" y="48" text-anchor="middle">RotCenter15</text>
+      </g>
+      <text class="s" x="65" y="86" text-anchor="middle">object</text>
+      <text class="s" x="175" y="86" text-anchor="middle">keyword</text>
+      <text class="s" x="300" y="86" text-anchor="middle">degrees per step x y z</text>
+      <text class="s" x="455" y="86" text-anchor="middle">pivot = an Omni light's name</text>
+      <g>
+        <rect class="bc" x="20" y="150" width="100" height="44" rx="6"/><text class="m" x="70" y="178" text-anchor="middle">Box16</text>
+        <rect class="bo" x="130" y="150" width="130" height="44" rx="6"/><text class="m" x="195" y="178" text-anchor="middle">Translate</text>
+        <rect class="bp" x="270" y="150" width="100" height="44" rx="6"/><text class="m" x="320" y="178" text-anchor="middle">0 0 1</text>
+        <rect class="bp" x="380" y="150" width="60" height="44" rx="6"/><text class="m" x="410" y="178" text-anchor="middle">6</text>
+        <rect class="bp" x="450" y="150" width="70" height="44" rx="6"/><text class="m" x="485" y="178" text-anchor="middle">5.5</text>
+      </g>
+      <text class="s" x="70" y="216" text-anchor="middle">object</text>
+      <text class="s" x="195" y="216" text-anchor="middle">keyword</text>
+      <text class="s" x="320" y="216" text-anchor="middle">direction</text>
+      <text class="s" x="410" y="216" text-anchor="middle">speed</text>
+      <text class="s" x="485" y="216" text-anchor="middle">range</text>
+      <text x="600" y="48">rotates around the light</text>
+      <text class="s" x="600" y="70">every step, from its original vertices</text>
+      <text x="600" y="178">bounces: offset = dir × range × sin(phase)</text>
+      <text class="s" x="600" y="200">phase grows by speed degrees per step</text>
+      <text class="s" x="20" y="270">21 of the level's 100 meshes animate: fans, platforms, the floating skull, and some lights.</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 13 ASE ============================== -->
+<section class="slide" data-title="The ASE level format">
+  <div class="inner two top">
+    <div>
+      <h2><small>Level format</small>3ds Max ASCII export (.ase)</h2>
+<pre><span class="k">*GEOMOBJECT</span> {
+  <span class="k">*NODE_NAME</span> <span class="s">"Fan1 Rotate 0 15 0 RotCenter15"</span>
+  <span class="k">*NODE_TM</span> { <span class="k">*TM_ROW0</span> … }
+  <span class="k">*MESH</span> {
+    <span class="k">*MESH_NUMVERTEX</span> <span class="n">96</span>
+    <span class="k">*MESH_VERTEX</span>  0  <span class="n">-32.88 5.22 -6.83</span>
+    <span class="k">*MESH_FACE</span> 0: A: 0 B: 1 C: 14 … <span class="k">*MESH_MTLID</span> 2
+    <span class="k">*MESH_NORMALS</span> { … }
+  }
+  <span class="k">*MATERIAL_REF</span> <span class="n">7</span>
+}</pre>
+      <p class="muted">A line-by-line parser with fixed token positions: the file must look exactly like Max's exporter output.</p>
+    </div>
+    <svg class="dg" viewBox="0 0 440 360" role="img" aria-label="Axis remap">
+      <text x="110" y="24" text-anchor="middle">3ds Max (Z up)</text>
+      <path class="ac" d="M110,200 V80"/><text x="118" y="84" fill="#4fd1e0">z</text>
+      <path class="ao" d="M110,200 H200"/><text x="204" y="205" fill="#ff8a4c">x</text>
+      <path class="a" d="M110,200 L60,240"/><text x="44" y="252">y</text>
+      <text x="330" y="24" text-anchor="middle">OpenGL / engine (Y up)</text>
+      <path class="ac" d="M330,200 V80"/><text x="338" y="84" fill="#4fd1e0">y</text>
+      <path class="ao" d="M330,200 L280,240"/><text x="262" y="252" fill="#ff8a4c">z</text>
+      <path class="a" d="M330,200 H420"/><text x="424" y="205">x</text>
+      <rect class="bp" x="70" y="290" width="300" height="48" rx="8"/>
+      <text class="m" x="220" y="320" text-anchor="middle">engine (x, y, z) = ASE (y, z, x)</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 14 LEVEL NUMBERS ============================== -->
+<section class="slide" data-title="The level in numbers">
+  <div class="inner two">
+    <div>
+      <h2><small>The level</small>"Gens3 World" in numbers</h2>
+      <div class="two">
+        <div class="card stat"><div class="big">100</div><div>meshes</div></div>
+        <div class="card stat"><div class="big">7,965</div><div>triangles</div></div>
+        <div class="card stat"><div class="big">20</div><div>materials, 19 TGA textures</div></div>
+        <div class="card stat"><div class="big">9 / 3</div><div>lights / enabled</div></div>
+        <div class="card stat"><div class="big">21</div><div>animated meshes</div></div>
+        <div class="card stat"><div class="big">3.7 MB</div><div>map00.ase, exported 2009-11-20</div></div>
+      </div>
+    </div>
+    <figure><img src="img/start.jpg" alt="The player's start position" loading="lazy"><figcaption>The start position, rendered by the engine</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================== 15 GALLERY ============================== -->
+<section class="slide" data-title="Gallery: the level">
+  <div class="inner">
+    <h2><small>The level</small>Walking around Gens3 World</h2>
+    <div class="gallery">
+      <figure><img src="img/hall-original.jpg" alt="Main hall" loading="lazy"><figcaption>Main hall</figcaption></figure>
+      <figure><img src="img/room-portrait.jpg" alt="Upper room" loading="lazy"><figcaption>Upper room</figcaption></figure>
+      <figure><img src="img/platforms.jpg" alt="Platforms" loading="lazy"><figcaption>Platforms and beams</figcaption></figure>
+      <figure><img src="img/skull-room.jpg" alt="Skull room" loading="lazy"><figcaption>The skull room</figcaption></figure>
+      <figure><img src="img/corridor.jpg" alt="Corridor" loading="lazy"><figcaption>Brick corridor</figcaption></figure>
+      <figure><img src="img/gun-idle.jpg" alt="Hall with the shotgun" loading="lazy"><figcaption>Today, with the shotgun</figcaption></figure>
+    </div>
+    <p class="muted">Screenshots from the native build, using its <code>GENS3_CAMERA</code> and <code>GENS3_SCREENSHOT</code> debug switches. Original lighting unless noted.</p>
+  </div>
+</section>
+
+<!-- ============================== 16 BUGS ============================== -->
+<section class="slide" data-title="Bugs found by reading the code">
+  <div class="inner">
+    <h2><small>Before running anything</small>Bugs found by reading the code</h2>
+    <div class="two top">
+      <div class="card r">
+        <h3>Crashes / undefined behaviour</h3>
+        <ul>
+          <li>Sub-materials share one diffuse map → wrong textures and a <b>double free</b></li>
+          <li>More than 8 lights overflow <code>GL_Light[8]</code></li>
+          <li>Material IDs ≥ sub-material count read past the vector</li>
+          <li><code>setvbuf(…, sizeof(pointer))</code>: 8 bytes, not 1024</li>
+          <li>Two <code>std::string[10000]</code> arrays on the stack</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Wrong behaviour / performance</h3>
+        <ul>
+          <li>Transparent sort with a transposed matrix (next slide)</li>
+          <li>Invalid <code>GL_TEXTURE_MAG_FILTER</code> value</li>
+          <li>Animation and jump speed depend on frame rate</li>
+          <li>Collision against every triangle, every frame</li>
+          <li>Busy-wait frame cap</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted">All listed in <code>docs/known-issues.md</code>. The level itself avoids the crash cases: no sub-materials, 3 enabled lights.</p>
+  </div>
+</section>
+
+<!-- ============================== 17 SORT BUG ============================== -->
+<section class="slide" data-title="The transparent sort bug">
+  <div class="inner two">
+    <div>
+      <h2><small>A subtle one</small>The transparent sort bug</h2>
+      <p>Blended faces must be drawn <b>far to near</b>. The original computed each face's view depth with OpenGL's column-major matrix read as row-major:</p>
+      <div class="card r"><code>z = m[8]x + m[9]y + m[10]z</code><br><span class="muted">transposed rotation, camera position ignored, sorted descending</span></div>
+      <div class="card g" style="margin-top:.6em"><code>z = m[2]x + m[6]y + m[10]z + m[14]</code><br><span class="muted">correct view z; ascending = farthest first</span></div>
+      <p class="muted">Fixed in the new renderer (part 4), using the current animated positions too.</p>
+    </div>
+    <svg class="dg" viewBox="0 0 420 330" role="img" aria-label="Draw order of transparent faces">
+      <polygon points="30,165 70,140 70,190" fill="#4fd1e0"/><text class="s" x="22" y="215">camera</text>
+      <rect x="140" y="105" width="14" height="120" fill="rgba(79,209,224,.35)" stroke="#4fd1e0"/>
+      <rect x="240" y="85" width="14" height="160" fill="rgba(167,139,250,.35)" stroke="#a78bfa"/>
+      <rect x="340" y="65" width="14" height="200" fill="rgba(255,138,76,.35)" stroke="#ff8a4c"/>
+      <text x="147" y="95" text-anchor="middle">3</text><text x="247" y="75" text-anchor="middle">2</text><text x="347" y="55" text-anchor="middle">1</text>
+      <path class="a" d="M360,290 H130"/><text class="s" x="245" y="314" text-anchor="middle">correct draw order: 1 → 2 → 3</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 18 PART 2 ============================== -->
+<section class="slide hero section-slide" style="background-image:url(img/room-portrait.jpg)" data-title="Part 2 · How we worked" data-section="2">
+  <div class="inner">
+    <div class="num">2</div>
+    <h1>How we worked</h1>
+    <p class="lead">One person giving short prompts, an AI assistant doing the work, and two logs keeping both honest.</p>
+  </div>
+</section>
+
+<!-- ============================== 19 PROMPT DRIVEN ============================== -->
+<section class="slide" data-title="Prompt-driven, logged">
+  <div class="inner two top">
+    <div>
+      <h2><small>Process</small>Prompt-driven, and everything logged</h2>
+      <ul>
+        <li><b>38 prompts</b> over two days, recorded word for word in <code>docs/prompts-log.md</code>.</li>
+        <li>Every piece of work, decision and verification in <code>docs/worklog.md</code>.</li>
+        <li><b>Documentation first</b>: README, architecture, level format, building, known issues and a porting plan, before changing a line.</li>
+        <li>Short prompts, big steps: "step 2" meant "write a new renderer".</li>
+      </ul>
+    </div>
+    <div>
+      <div class="quote">i have a old game engine here</div>
+      <div class="quote">document in a new subfolder</div>
+      <div class="quote">what can we do to make it target browser</div>
+      <div class="quote">start documenting a log and also a propts log</div>
+      <p class="muted">The first four prompts, exactly as typed.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 20 TIMELINE ============================== -->
+<section class="slide" data-title="Timeline">
+  <div class="inner">
+    <h2><small>Process</small>From prompt 1 to prompt 38</h2>
+    <svg class="dg" viewBox="0 0 960 330" role="img" aria-label="Project timeline">
+      <line x1="30" y1="160" x2="935" y2="160" stroke="#3b4756" stroke-width="3"/>
+      <g>
+        <circle cx="60" cy="160" r="9" fill="#4fd1e0"/><text x="60" y="130" text-anchor="middle">Docs</text><text class="s" x="60" y="195" text-anchor="middle">#1–4</text>
+        <circle cx="170" cy="160" r="9" fill="#4fd1e0"/><text x="170" y="130" text-anchor="middle">Assets</text><text class="s" x="170" y="195" text-anchor="middle">#5–8</text>
+        <circle cx="285" cy="160" r="9" fill="#4fd1e0"/><text x="285" y="130" text-anchor="middle">Git + credits</text><text class="s" x="285" y="195" text-anchor="middle">#9–10, 15</text>
+        <circle cx="400" cy="160" r="9" fill="#ff8a4c"/><text x="400" y="130" text-anchor="middle">Step 1</text><text class="s" x="400" y="195" text-anchor="middle">#11–19</text>
+        <circle cx="510" cy="160" r="9" fill="#ff8a4c"/><text x="510" y="130" text-anchor="middle">Step 2</text><text class="s" x="510" y="195" text-anchor="middle">#20–21</text>
+        <circle cx="610" cy="160" r="9" fill="#a78bfa"/><text x="610" y="130" text-anchor="middle">Touch</text><text class="s" x="610" y="195" text-anchor="middle">#22–24, 30</text>
+        <circle cx="710" cy="160" r="9" fill="#56d364"/><text x="710" y="130" text-anchor="middle">GitHub</text><text class="s" x="710" y="195" text-anchor="middle">#25–29</text>
+        <circle cx="805" cy="160" r="9" fill="#a78bfa"/><text x="805" y="130" text-anchor="middle">Lighting</text><text class="s" x="805" y="195" text-anchor="middle">#33–34</text>
+        <circle cx="900" cy="160" r="9" fill="#ff8a4c"/><text x="900" y="130" text-anchor="middle">Shotgun</text><text class="s" x="900" y="195" text-anchor="middle">#35–37</text>
+      </g>
+      <text class="s" x="30" y="260">Day 1 (2026-12-06): documentation, assets, git, SDL2 port, browser build, cleanup.</text>
+      <text class="s" x="30" y="285">Day 2 (2026-12-07): own renderer, touch, GitHub Pages, enhanced lighting, shotgun, this presentation (#38).</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 21 OPTIONS ============================== -->
+<section class="slide" data-title="Three ways to the browser">
+  <div class="inner">
+    <h2><small>The plan</small>Three ways to the browser</h2>
+    <div class="three">
+      <div class="card g"><h3>A · Emscripten + GL emulation</h3><p>Compile the C++ to WebAssembly; Emscripten translates old OpenGL calls to WebGL.</p><span class="pill g">chosen first</span></div>
+      <div class="card g"><h3>B · Emscripten + own WebGL renderer</h3><p>Same, but rewrite <code>DrawGL</code> and <code>Lighting</code> for WebGL 2 and GL 3.3: one renderer for both.</p><span class="pill g">chosen next</span></div>
+      <div class="card r"><h3>C · Rewrite in TypeScript</h3><p>Port the design to three.js / Babylon.js. Easiest web tooling, but no longer Gens3's C++.</p><span class="pill">not taken</span></div>
+    </div>
+    <div class="quote" style="margin-top:1em">lets do 1,2 not 3</div>
+  </div>
+</section>
+
+<!-- ============================== 22 MAX DEAD END ============================== -->
+<section class="slide" data-title="A dead end: the .max file">
+  <div class="inner two">
+    <div>
+      <h2><small>Detour</small>A dead end: the .max file</h2>
+      <p>The first level file offered was <code>Gens3 World ver 044.max</code>: the 3ds Max 2010 scene itself (115 nodes, 7,965 faces, 9 lights).</p>
+      <ul>
+        <li>Read-only inspection: mostly <b>procedural</b> geometry (extruded splines, Box primitives, MeshSmooth modifiers).</li>
+        <li>Turning it into a level would need 3ds Max itself.</li>
+      </ul>
+      <div class="quote">bad direction with the max file let me find the ase</div>
+      <p>The exported <code>map00.ase</code> and the textures turned up shortly after.</p>
+    </div>
+    <div class="card"><h3>Lesson</h3><p>Stop early when a path needs tools you don't have. Ask for the exported asset instead.</p></div>
+  </div>
+</section>
+
+<!-- ============================== 23 ASSETS ============================== -->
+<section class="slide" data-title="Assets and audit">
+  <div class="inner two">
+    <div>
+      <h2><small>Assets</small>Assets arrive, and get audited</h2>
+      <div class="quote">i added maps and textures folders in root</div>
+      <ul>
+        <li>All <b>19</b> referenced textures present, with matching case (20 TGAs, 256×256).</li>
+        <li><b>No</b> sub-materials → the shared-map bug can't trigger.</li>
+        <li><b>3</b> of 9 lights enabled → under the 8-light limit.</li>
+        <li><b>No</b> out-of-range material IDs; 4 meshes without a material.</li>
+      </ul>
+      <p class="muted">Checking the data against the known bugs first told us which ones were urgent (none) and which were latent.</p>
+    </div>
+    <figure><img src="img/corridor.jpg" alt="Brick corridor" loading="lazy"><figcaption>Textures: brick, metal panels, tiles, wood</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================== 24 GIT ============================== -->
+<section class="slide" data-title="Git history from SVN">
+  <div class="inner two top">
+    <div>
+      <h2><small>Version control</small>A history that starts at the original</h2>
+      <div class="quote">we should have had a commit before changes</div>
+      <ul>
+        <li>The port was already started when <code>git init</code> happened.</li>
+        <li>Rebuilt commit 1 from SVN's <b>pristine copies</b> (<code>.svn/text-base</code>): byte-identical to r9.</li>
+        <li>Verified: <b>54</b> files equal the working tree, exactly the <b>9</b> edited files differ.</li>
+        <li>Then assets, docs and the port as separate commits.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="card"><h3>Cleanup</h3>
+        <ul>
+          <li>NetBeans project, old makefile and <code>.svn/</code> removed (still in commit <code>328e265</code>).</li>
+          <li><code>port.mk</code> → <code>Makefile</code>: <code>make</code>, <code>make web</code>, <code>make run-web</code>, <code>make clean</code>.</li>
+          <li><code>.gitignore</code> only for what the build produces.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 25 CRLF ============================== -->
+<section class="slide" data-title="The CRLF lesson">
+  <div class="inner two">
+    <div>
+      <h2><small>Small thing, big diff</small>The CRLF lesson</h2>
+      <p>The 2011 sources use Windows line endings (CRLF). The first port commit silently converted the edited files to LF, so every line looked changed.</p>
+      <p>Restoring CRLF showed the real size of the port. From then on, every edit keeps CRLF, and it's in the assistant's memory.</p>
+    </div>
+    <svg class="dg" viewBox="0 0 460 300" role="img" aria-label="Diff size before and after fixing line endings">
+      <text class="s" x="20" y="30">lines added / removed in the port commit</text>
+      <rect x="20" y="60" width="380" height="34" fill="rgba(255,107,107,.5)"/><text x="30" y="83">2,819 + (LF)</text>
+      <rect x="20" y="100" width="346" height="34" fill="rgba(255,107,107,.3)"/><text x="30" y="123">2,573 − (LF)</text>
+      <rect x="20" y="180" width="78" height="34" fill="rgba(86,211,100,.6)"/><text x="108" y="203">577 + (CRLF kept)</text>
+      <rect x="20" y="220" width="25" height="34" fill="rgba(86,211,100,.4)"/><text x="55" y="243">188 − (CRLF kept)</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 26 PART 3 ============================== -->
+<section class="slide hero section-slide" style="background-image:url(img/platforms.jpg)" data-title="Part 3 · Step 1: SDL2 + Emscripten" data-section="3">
+  <div class="inner">
+    <div class="num">3</div>
+    <h1>Step 1: SDL2 + Emscripten</h1>
+    <p class="lead">Get the same C++ running in a browser, changing as little as possible.</p>
+  </div>
+</section>
+
+<!-- ============================== 27 BLOCKERS ============================== -->
+<section class="slide" data-title="Three blockers">
+  <div class="inner">
+    <h2><small>Why it didn't just compile</small>Three things stood in the way</h2>
+    <div class="three">
+      <div class="card r"><div class="big">1</div><h3>Fixed-function OpenGL 1.x</h3><p>Browsers have WebGL only: no <code>glBegin</code>, no <code>glLight</code>, no matrix stack.</p></div>
+      <div class="card r"><div class="big">2</div><h3>A blocking main loop</h3><p>A page can't spin in <code>while (running)</code> or busy-wait: it must return to the browser every frame.</p></div>
+      <div class="card r"><div class="big">3</div><h3>Files and the mouse</h3><p><code>fopen("maps/map00.ase")</code> needs a virtual file system; mouse look needs Pointer Lock instead of warping the cursor.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 28 SDL2 ============================== -->
+<section class="slide" data-title="SDL 1.2 to SDL2">
+  <div class="inner">
+    <h2><small>Step 1</small>SDL 1.2 → SDL2</h2>
+    <table>
+      <tr><th>Area</th><th>2011</th><th>Port</th></tr>
+      <tr><td>Window</td><td><code>SDL_SetVideoMode</code></td><td><code>SDL_CreateWindow</code> + GL context, resizable, HiDPI</td></tr>
+      <tr><td>Main loop</td><td><code>while</code> + busy-wait</td><td><code>CApp::OnFrame()</code>; <code>emscripten_set_main_loop</code> on the web</td></tr>
+      <tr><td>Timing</td><td>30 ms per frame</td><td>fixed 30 ms <b>simulation step</b>, rendering every frame</td></tr>
+      <tr><td>Mouse</td><td><code>SDL_WarpMouse</code> to centre</td><td>relative mouse mode = pointer lock in the browser</td></tr>
+      <tr><td>Keys</td><td><code>SDLK_*</code> key state</td><td><code>SDL_SCANCODE_*</code>; Esc quits natively, releases the mouse on the web</td></tr>
+      <tr><td>Headers</td><td><code>&lt;SDL/SDL.h&gt;</code></td><td><code>&lt;SDL.h&gt;</code></td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============================== 29 LOOP INVERSION ============================== -->
+<section class="slide" data-title="Inverting the main loop">
+  <div class="inner">
+    <h2><small>Step 1</small>Inverting the main loop</h2>
+    <svg class="dg" viewBox="0 0 940 320" role="img" aria-label="Main loop before and after">
+      <rect class="br" x="20" y="20" width="400" height="260" rx="12"/>
+      <text x="40" y="52">2011: the engine owns the loop</text>
+      <text class="m" x="50" y="100">while (running) {</text>
+      <text class="m" x="80" y="130">events(); update(); render();</text>
+      <text class="m" x="80" y="160">swap();</text>
+      <text class="m" x="80" y="190" fill="#ff6b6b">while (ticks - t &lt; 30) {}</text>
+      <text class="m" x="50" y="220">}</text>
+      <text class="s" x="40" y="260">the browser never gets control back</text>
+      <rect class="bg" x="520" y="20" width="400" height="260" rx="12"/>
+      <text x="540" y="52">2026: the browser owns the loop</text>
+      <rect class="b" x="560" y="80" width="150" height="44" rx="8"/><text x="635" y="107" text-anchor="middle">browser frame</text>
+      <rect class="bc" x="740" y="80" width="150" height="44" rx="8"/><text x="815" y="107" text-anchor="middle">OnFrame()</text>
+      <path class="ac" d="M710,102 H738"/>
+      <text class="s" x="740" y="150">events · look · n × OnSimulate</text>
+      <text class="s" x="740" y="170">OnRender · return</text>
+      <path class="a" d="M815,180 V230 H635 V126"/>
+      <text class="m" x="560" y="262">emscripten_set_main_loop(…)</text>
+    </svg>
+    <p class="muted">Natively the same <code>OnFrame()</code> runs in a plain <code>while</code> loop with vsync.</p>
+  </div>
+</section>
+
+<!-- ============================== 30 FIXED STEP ============================== -->
+<section class="slide" data-title="Fixed simulation step">
+  <div class="inner two">
+    <div>
+      <h2><small>Step 1</small>A fixed 30 ms simulation step</h2>
+      <p>Movement, gravity, jumping and animation were tuned for ~33 frames per second. At 60–144 Hz they would run 2–4× too fast.</p>
+      <ul>
+        <li>An <b>accumulator</b> collects real time; every full 30 ms runs one <code>OnSimulate</code>.</li>
+        <li>Mouse look and rendering run every display frame: smooth.</li>
+        <li>After a stall, catch up at most 0.25 s.</li>
+      </ul>
+      <p class="ok">The game plays at its original speed on any display.</p>
+    </div>
+    <svg class="dg" viewBox="0 0 460 300" role="img" aria-label="Fixed time step">
+      <text class="s" x="20" y="30">display frames (16.7 ms at 60 Hz)</text>
+      <g fill="rgba(79,209,224,.35)" stroke="#4fd1e0">
+        <rect x="20" y="45" width="66" height="34"/><rect x="86" y="45" width="66" height="34"/><rect x="152" y="45" width="66" height="34"/>
+        <rect x="218" y="45" width="66" height="34"/><rect x="284" y="45" width="66" height="34"/><rect x="350" y="45" width="66" height="34"/>
+      </g>
+      <text class="s" x="20" y="130">simulation steps (30 ms)</text>
+      <g fill="rgba(255,138,76,.35)" stroke="#ff8a4c">
+        <rect x="20" y="145" width="119" height="34"/><rect x="139" y="145" width="119" height="34"/><rect x="258" y="145" width="119" height="34"/>
+      </g>
+      <text class="s" x="20" y="230">frames run 0 or 1 steps; the remainder waits</text>
+      <text class="s" x="20" y="252">in the accumulator for the next frame</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 31 GLU ============================== -->
+<section class="slide" data-title="Removing GLU">
+  <div class="inner two top">
+    <div>
+      <h2><small>Step 1</small>Removing GLU</h2>
+      <p>GLU doesn't exist in browsers (and is deprecated on macOS). Three calls replaced:</p>
+      <table>
+        <tr><th>GLU</th><th>Replacement</th></tr>
+        <tr><td><code>gluPerspective</code></td><td>same projection matrix, built in <code>App.cpp</code></td></tr>
+        <tr><td><code>gluLookAt</code></td><td><code>CCamera::GetViewMatrix</code></td></tr>
+        <tr><td><code>gluBuild2DMipmaps</code></td><td>own power-of-two rescale + box-filter mipmaps in <code>ImageGL.cpp</code></td></tr>
+      </table>
+      <p>Also fixed: the magnification filter was set to a minification-only value; now <code>GL_LINEAR</code>.</p>
+    </div>
+<pre><span class="c">// gluPerspective(fovy, aspect, near, far)</span>
+f = 1 / tan(fovy / 2)
+| f/aspect  0      0                 0               |
+| 0         f      0                 0               |
+| 0         0  (far+near)/(near-far)  2·far·near/(near-far) |
+| 0         0     -1                 0               |</pre>
+  </div>
+</section>
+
+<!-- ============================== 32 TOOLCHAIN ============================== -->
+<section class="slide" data-title="The Emscripten toolchain">
+  <div class="inner two top">
+    <div>
+      <h2><small>Step 1</small>The Emscripten toolchain</h2>
+      <ul>
+        <li>Emscripten 7.0.1 through Homebrew, installed <b>without</b> its dependencies (the user already had Node).</li>
+        <li><code>NODE_JS</code> in Emscripten's config pointed at the existing Node v26.</li>
+        <li>SDL2 comes as an Emscripten port: <code>-sUSE_SDL=2</code>.</li>
+        <li>Same sources, same <code>Makefile</code>: <code>make</code> builds natively, <code>make web</code> builds for the browser.</li>
+      </ul>
+      <div class="quote">Ignore dependencies</div>
+    </div>
+<pre><span class="c"># web link flags (today)</span>
+em++ build/web/obj/*.o \
+  <span class="k">-sUSE_SDL=2</span> \
+  <span class="k">-sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2</span> \
+  <span class="k">-sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB</span> \
+  <span class="s">--preload-file maps --preload-file textures</span> \
+  --shell-file web/shell.html \
+  -o build/web/index.html</pre>
+  </div>
+</section>
+
+<!-- ============================== 33 VFS ============================== -->
+<section class="slide" data-title="The virtual file system">
+  <div class="inner">
+    <h2><small>Step 1</small><code>fopen</code> in a browser</h2>
+    <svg class="dg" viewBox="0 0 940 260" role="img" aria-label="Preloaded virtual file system">
+      <rect class="b" x="20" y="40" width="170" height="54" rx="8"/><text x="105" y="73" text-anchor="middle">maps/</text>
+      <rect class="b" x="20" y="120" width="170" height="54" rx="8"/><text x="105" y="153" text-anchor="middle">textures/</text>
+      <path class="a" d="M190,67 L260,105 M190,147 L260,112"/>
+      <rect class="bc" x="262" y="80" width="190" height="54" rx="8"/><text x="357" y="105" text-anchor="middle">--preload-file</text><text class="s" x="357" y="123" text-anchor="middle">at build time</text>
+      <path class="a" d="M452,107 H500"/>
+      <rect class="bo" x="502" y="80" width="150" height="54" rx="8"/><text x="577" y="105" text-anchor="middle">index.data</text><text class="s" x="577" y="123" text-anchor="middle">7.0 MB package</text>
+      <path class="a" d="M652,107 H700"/>
+      <rect class="bg" x="702" y="80" width="220" height="54" rx="8"/><text x="812" y="105" text-anchor="middle">in-memory files</text><text class="s" x="812" y="123" text-anchor="middle">fopen() works unchanged</text>
+      <text class="s" x="20" y="225">Download: index.html 13 KB · index.js 411 KB · index.wasm 560 KB · index.data 7.0 MB (the level and textures)</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 34 STACK OVERFLOW ============================== -->
+<section class="slide" data-title="First run: stack overflow">
+  <div class="inner two">
+    <div>
+      <h2><small>Step 1</small>The first browser run crashed</h2>
+      <p class="bad"><code>Stack overflow detected</code> in <code>LoadGLTextures</code></p>
+      <ul>
+        <li>Two arrays of 10,000 entries each, about <b>250 KB</b>, lived on the stack.</li>
+        <li>Fine on a desktop (8 MB stack), fatal in WebAssembly's default <b>64 KB</b> stack.</li>
+        <li>Fix: move them to the heap with <code>std::vector</code>.</li>
+      </ul>
+      <p class="muted">Out-of-bounds habits that pass silently on desktop often trap in WebAssembly, which is why the bugs were documented first.</p>
+    </div>
+    <svg class="dg" viewBox="0 0 400 300" role="img" aria-label="Stack size comparison">
+      <rect x="40" y="40" width="120" height="220" fill="none" stroke="#3b4756"/>
+      <rect x="40" y="250" width="120" height="10" fill="#56d364"/>
+      <text class="s" x="100" y="30" text-anchor="middle">wasm stack 64 KB</text>
+      <rect x="230" y="40" width="120" height="220" fill="none" stroke="#3b4756"/>
+      <rect x="230" y="40" width="120" height="220" fill="rgba(255,107,107,.45)"/>
+      <text class="s" x="290" y="30" text-anchor="middle">arrays ≈ 250 KB</text>
+      <text x="290" y="160" text-anchor="middle" fill="#ff6b6b">4×</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 35 GL EMULATION ============================== -->
+<section class="slide" data-title="Limits of GL emulation">
+  <div class="inner two">
+    <div>
+      <h2><small>Step 1</small>It ran, but didn't look right</h2>
+      <p>Emscripten's legacy GL emulation turned the immediate-mode calls into WebGL 1, with gaps:</p>
+      <ul>
+        <li>Missing <code>glMaterialf</code>, <code>glLightf</code>, <code>glLightModeli</code> → stand-ins in <code>GLCompat.cpp</code>.</li>
+        <li>Aborted on <code>GL_EMISSION</code> → emission skipped on the web.</li>
+        <li>Directional lights only, no attenuation, no self-illumination.</li>
+      </ul>
+      <p class="warn">Web lighting was only an approximation: the reason for step 2.</p>
+    </div>
+    <figure><img src="img/hall-original.jpg" alt="The look step 2 had to restore" loading="lazy"><figcaption>The look step 2 had to restore on the web</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================== 36 PART 4 ============================== -->
+<section class="slide hero section-slide" style="background-image:url(img/hall-enhanced.jpg)" data-title="Part 4 · Step 2: our own renderer" data-section="4">
+  <div class="inner">
+    <div class="num">4</div>
+    <h1>Step 2: our own renderer</h1>
+    <p class="lead">One shader renderer for OpenGL 3.3 core and WebGL 2, pixel-identical to the 2011 look.</p>
+  </div>
+</section>
+
+<!-- ============================== 37 WHY ============================== -->
+<section class="slide" data-title="Why a new renderer">
+  <div class="inner">
+    <h2><small>Step 2</small>Why write a new renderer</h2>
+    <div class="three">
+      <div class="card c"><h3>Look</h3><p>Restore point lights, attenuation and self-illumination on the web: the original look, everywhere.</p></div>
+      <div class="card c"><h3>Speed</h3><p>Static geometry uploaded once instead of re-sent vertex by vertex every frame.</p></div>
+      <div class="card c"><h3>One codebase</h3><p>The same renderer for the browser (WebGL 2) and desktops (OpenGL 3.3 core), no deprecated APIs.</p></div>
+    </div>
+    <div class="quote" style="margin-top:1em">step 2</div>
+    <p class="muted">Rewritten: <code>DrawGL.cpp</code> and <code>Lighting.cpp</code>, behind the same interface the rest of the engine already used.</p>
+  </div>
+</section>
+
+<!-- ============================== 38 PIPELINE ============================== -->
+<section class="slide" data-title="The new pipeline">
+  <div class="inner">
+    <h2><small>Step 2</small>The new pipeline</h2>
+    <svg class="dg" viewBox="0 0 960 330" role="img" aria-label="Rendering pipeline">
+      <rect class="b" x="10" y="120" width="130" height="60" rx="8"/><text x="75" y="146" text-anchor="middle">CScene</text><text class="s" x="75" y="165" text-anchor="middle">from the ASE</text>
+      <path class="a" d="M140,140 L200,80 M140,160 L200,230"/>
+      <rect class="bc" x="202" y="45" width="230" height="70" rx="8"/><text x="317" y="72" text-anchor="middle">opaque batches → 1 VBO</text><text class="s" x="317" y="92" text-anchor="middle">grouped by object + material</text>
+      <rect class="bo" x="202" y="195" width="230" height="70" rx="8"/><text x="317" y="222" text-anchor="middle">transparent faces</text><text class="s" x="317" y="242" text-anchor="middle">sorted far → near every frame</text>
+      <path class="a" d="M432,80 L520,140 M432,230 L520,165"/>
+      <rect class="bp" x="522" y="115" width="200" height="74" rx="8"/><text x="622" y="145" text-anchor="middle">one shader pair</text><text class="s" x="622" y="165" text-anchor="middle">fixed-function lighting</text>
+      <path class="a" d="M722,152 H790"/>
+      <rect class="bg" x="792" y="120" width="150" height="64" rx="8"/><text x="867" y="148" text-anchor="middle">screen</text><text class="s" x="867" y="167" text-anchor="middle">WebGL 2 / GL 3.3</text>
+      <text class="s" x="10" y="310">18,372 opaque vertices in 82 objects · 1,841 transparent faces · 21 materials. Animated objects re-upload only their own range.</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 39 GLSL ============================== -->
+<section class="slide" data-title="Fixed-function lighting in GLSL">
+  <div class="inner two top">
+    <div>
+      <h2><small>Step 2</small>The 2011 lighting, as a shader</h2>
+      <ul>
+        <li>The same formula as slide 10, written once as <code>shade(P, N)</code> and shared by both shaders.</li>
+        <li>Per-vertex by default (Gouraud), exactly like the fixed-function pipeline.</li>
+        <li>Two-sided lighting for the transparent pass.</li>
+        <li>Material and light values converted with the original formulas.</li>
+      </ul>
+    </div>
+<pre><span class="k">vec4</span> shade(<span class="k">vec3</span> P, <span class="k">vec3</span> N) {
+  <span class="k">vec3</span> V = normalize(u_cameraPos - P);
+  <span class="k">vec3</span> c = u_matEmi.rgb;
+  <span class="k">for</span> (<span class="k">int</span> i = 0; i &lt; 24; i++) {
+    <span class="k">if</span> (i &gt;= u_lightCount) <span class="k">break</span>;
+    <span class="k">vec3</span> Lv = u_lightPos[i] - P;
+    <span class="k">float</span> d = length(Lv);
+    <span class="k">vec3</span> L = Lv / d;
+    <span class="k">float</span> att = 1.0 / (1.0 + u_lightQuad[i]*d*d);
+    <span class="k">float</span> nl = max(dot(N, L), 0.0);
+    <span class="k">vec3</span> t = u_lightAmb[i]*u_matAmb.rgb
+           + nl*u_lightDif[i]*u_matDif.rgb;
+    <span class="k">if</span> (nl &gt; 0.0) t += pow(max(dot(N,
+        normalize(L+V)), 0.0), u_matShin)
+        * u_lightSpe[i]*u_matSpe.rgb;
+    c += att * t;
+  }
+  <span class="k">return</span> <span class="k">vec4</span>(clamp(c, 0.0, 1.0), u_matDif.a);
+}</pre>
+  </div>
+</section>
+
+<!-- ============================== 40 VERTEX LAYOUT ============================== -->
+<section class="slide" data-title="Vertex layout">
+  <div class="inner">
+    <h2><small>Step 2</small>What a vertex carries</h2>
+    <svg class="dg" viewBox="0 0 960 230" role="img" aria-label="Vertex layout of 11 floats">
+      <g>
+        <rect class="bc" x="10" y="40" width="250" height="60" rx="6"/><text x="135" y="76" text-anchor="middle">position x y z</text>
+        <rect class="bo" x="265" y="40" width="250" height="60" rx="6"/><text x="390" y="76" text-anchor="middle">flat normal x y z</text>
+        <rect class="bg" x="520" y="40" width="170" height="60" rx="6"/><text x="605" y="76" text-anchor="middle">u v</text>
+        <rect class="bp" x="695" y="40" width="255" height="60" rx="6"/><text x="822" y="76" text-anchor="middle">smooth normal x y z</text>
+      </g>
+      <text class="s" x="135" y="125" text-anchor="middle">attribute 0</text><text class="s" x="390" y="125" text-anchor="middle">attribute 1 · Original look</text>
+      <text class="s" x="605" y="125" text-anchor="middle">attribute 2</text><text class="s" x="822" y="125" text-anchor="middle">attribute 3 · added in part 6</text>
+      <text class="s" x="10" y="185">11 floats = 44 bytes per vertex. Flat normals are recomputed from the triangle, as in 2011; smooth normals come from the level file.</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 41 TRANSPARENT + FIXES ============================== -->
+<section class="slide" data-title="Transparent pass and fixes">
+  <div class="inner two top">
+    <div>
+      <h2><small>Step 2</small>The transparent pass, done right</h2>
+      <ul>
+        <li>Each frame: centre of every transparent face → view z with the <b>correct</b> matrix row.</li>
+        <li><code>std::sort</code> ascending, rebuild a stream buffer in that order, draw runs per material.</li>
+        <li>Same state as 2011: no culling, no depth writes, alpha blending, two-sided light.</li>
+      </ul>
+    </div>
+    <div class="card g">
+      <h3>Fixed along the way</h3>
+      <ul>
+        <li class="ok">Transposed transparent sort</li>
+        <li class="ok">Lights beyond 8: ignored instead of overflowing</li>
+        <li class="ok">Material IDs wrap like 3ds Max</li>
+        <li class="ok">Degenerate triangles: no division by zero</li>
+        <li class="ok">Busy-wait gone: vsync / requestAnimationFrame</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 42 ONE CODEBASE ============================== -->
+<section class="slide" data-title="One codebase, three OpenGLs">
+  <div class="inner">
+    <h2><small>Step 2</small>One renderer, several OpenGLs</h2>
+    <table>
+      <tr><th>Platform</th><th>Context</th><th>Shader header</th><th>Status</th></tr>
+      <tr><td>Browser</td><td>WebGL 2 = OpenGL ES 3.0</td><td><code>#version 300 es</code></td><td class="ok">verified</td></tr>
+      <tr><td>macOS</td><td>OpenGL 3.3 core, forward-compatible (gets 4.1)</td><td><code>#version 330 core</code></td><td class="ok">verified</td></tr>
+      <tr><td>Linux</td><td>OpenGL 3.3 core, Mesa prototypes</td><td><code>#version 330 core</code></td><td>should build</td></tr>
+      <tr><td>Windows</td><td>would need a GL loader (e.g. glad)</td><td>—</td><td class="muted">not set up</td></tr>
+    </table>
+    <p class="muted">A single <code>#ifdef __EMSCRIPTEN__</code> picks the shader header and the context attributes.</p>
+  </div>
+</section>
+
+<!-- ============================== 43 VERIFY ============================== -->
+<section class="slide" data-title="Verification: pixel diff">
+  <div class="inner two">
+    <div>
+      <h2><small>Step 2</small>Did it really look the same?</h2>
+      <p>The native build can save a frame (<code>GENS3_SCREENSHOT=file.ppm</code>). The same view was rendered with the old fixed-function code and the new shaders, and compared pixel by pixel:</p>
+      <div class="two">
+        <div class="card stat"><div class="big">0.00</div><div>mean difference /255</div></div>
+        <div class="card stat"><div class="big">1</div><div>max difference /255</div></div>
+      </div>
+      <p>In the browser: <b>61 FPS</b>, no console errors, and lighting now matching the native build.</p>
+    </div>
+    <figure><img src="img/hall-original.jpg" alt="Original lighting via shaders" loading="lazy"><figcaption>2011 lighting, now computed by a shader</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================== 44 PART 5 ============================== -->
+<section class="slide hero section-slide" style="background-image:url(img/web-touch.jpg)" data-title="Part 5 · Phones and the web page" data-section="5">
+  <div class="inner">
+    <div class="num">5</div>
+    <h1>Phones and the web page</h1>
+    <div class="quote">we should do something to work with touch controls also on phone</div>
+    <div class="quote">autodetect</div>
+  </div>
+</section>
+
+<!-- ============================== 45 AUTODETECT ============================== -->
+<section class="slide" data-title="Touch autodetect">
+  <div class="inner two">
+    <div>
+      <h2><small>Touch</small>Detecting a touch screen</h2>
+      <p>No setting to find: the page switches to touch mode by itself the moment any of these is true.</p>
+      <ul>
+        <li>The main pointer is coarse (<code>matchMedia('(pointer: coarse)')</code>)</li>
+        <li>The first <code>touchstart</code> arrives</li>
+        <li>A <code>pointerdown</code> with <code>pointerType === 'touch'</code></li>
+      </ul>
+      <p>Touch mode is full-viewport, shows the controls and blocks scrolling and zoom over the game (<code>touch-action: none</code>).</p>
+    </div>
+    <svg class="dg" viewBox="0 0 420 340" role="img" aria-label="Touch detection">
+      <rect class="b" x="20" y="20" width="180" height="46" rx="8"/><text x="110" y="49" text-anchor="middle">pointer: coarse?</text>
+      <rect class="b" x="20" y="100" width="180" height="46" rx="8"/><text x="110" y="129" text-anchor="middle">touchstart?</text>
+      <rect class="b" x="20" y="180" width="180" height="46" rx="8"/><text x="110" y="209" text-anchor="middle">touch pointerdown?</text>
+      <path class="a" d="M200,43 L270,140 M200,123 L270,150 M200,203 L270,160"/>
+      <rect class="bc" x="272" y="122" width="130" height="56" rx="8"/><text x="337" y="148" text-anchor="middle">body.touch</text><text class="s" x="337" y="166" text-anchor="middle">touch UI on</text>
+      <text class="s" x="20" y="280">otherwise: mouse and keyboard,</text>
+      <text class="s" x="20" y="300">click to lock the pointer</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 46 TOUCH LAYOUT ============================== -->
+<section class="slide" data-title="Touch layout">
+  <div class="inner">
+    <h2><small>Touch</small>The touch layout</h2>
+    <figure><img src="img/web-touch.jpg" alt="Touch controls on a phone-sized screen" loading="lazy" style="max-height:50vh"><figcaption>Phone in landscape (812×375 emulation): floating joystick held on the left, FIRE and JUMP bottom right, FLY · LIGHT · INV Y · fullscreen at the top. The gun is lit purple by a ball.</figcaption></figure>
+    <p><b>Left half</b>: a joystick appears where the thumb lands. <b>Right half</b>: drag to look (fractions carried between frames). In portrait, a small banner suggests turning the phone.</p>
+  </div>
+</section>
+
+<!-- ============================== 47 BRIDGE ============================== -->
+<section class="slide" data-title="JavaScript to C++ bridge">
+  <div class="inner">
+    <h2><small>Touch</small>From a thumb to the engine</h2>
+    <svg class="dg" viewBox="0 0 960 330" role="img" aria-label="JavaScript to C++ bridge">
+      <rect class="bc" x="10" y="20" width="240" height="290" rx="12"/><text x="130" y="50" text-anchor="middle">web/shell.html</text>
+      <text class="s" x="30" y="85">joystick (left half)</text><text class="s" x="30" y="120">look drag (right half)</text>
+      <text class="s" x="30" y="155">JUMP · FIRE</text><text class="s" x="30" y="190">INV Y · LIGHT · FLY</text>
+      <text class="s" x="30" y="225">localStorage (invert Y)</text><text class="s" x="30" y="260">message toast</text>
+      <rect class="bp" x="330" y="20" width="300" height="290" rx="12"/><text x="480" y="50" text-anchor="middle">exported C functions</text>
+      <text class="m" x="345" y="85">gens3_touch_move(fwd, strafe)</text>
+      <text class="m" x="345" y="120">gens3_touch_look(dx, dy)</text>
+      <text class="m" x="345" y="155">gens3_touch_jump / gens3_fire</text>
+      <text class="m" x="345" y="190">gens3_set_invert_y / _noclip</text>
+      <text class="m" x="345" y="225">gens3_toggle_lighting</text>
+      <text class="m" x="345" y="260">gens3_get_* (button state)</text>
+      <rect class="bg" x="710" y="20" width="240" height="290" rx="12"/><text x="830" y="50" text-anchor="middle">C++ engine</text>
+      <text class="s" x="730" y="85">CCamera::SetAnalogMove</text><text class="s" x="730" y="120">mouse delta (same as a mouse)</text>
+      <text class="s" x="730" y="155">jump held · CShotgun trigger</text><text class="s" x="730" y="190">CCamera::SetInvertMouse / NoClip</text>
+      <text class="s" x="730" y="225">CDrawGL lighting mode</text>
+      <path class="ac" d="M250,165 H328"/><path class="ac" d="M630,165 H708"/>
+    </svg>
+    <p class="muted">Buttons light up while a mode is on, also when switched with F5/F6/F8: the page re-reads the state when the key is released.</p>
+  </div>
+</section>
+
+<!-- ============================== 48 SAFARI ============================== -->
+<section class="slide" data-title="Safari and Chrome">
+  <div class="inner two top">
+    <div>
+      <h2><small>Touch</small>Does it work in Safari and Chrome?</h2>
+      <div class="quote">are you sure touch events work for safari webkit and chrome</div>
+      <ul>
+        <li><b>Chrome</b>: tested with phone emulation: joystick, look, every button.</li>
+        <li><b>Safari / WebKit</b>: uses Pointer Events and <code>touch-action</code>, supported since iOS 13, but <b>not yet tested on a device</b>.</li>
+        <li>The iOS Simulator needs a full Xcode install, which this Mac doesn't have.</li>
+      </ul>
+    </div>
+    <div class="card o">
+      <h3>Known iPhone limits</h3>
+      <ul>
+        <li>Safari allows fullscreen only for video: the ⛶ button does nothing on iPhone. "Add to Home Screen" gives a full-screen view.</li>
+        <li>The page needs WebGL 2 (Safari 15+); there's no WebGL 1 fallback.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 49 PART 6 ============================== -->
+<section class="slide hero section-slide" style="background-image:url(img/skull-compare.jpg)" data-title="Part 6 · Enhanced lighting" data-section="6">
+  <div class="inner">
+    <div class="num">6</div>
+    <h1>Enhanced lighting</h1>
+    <div class="quote">is f6 working per pixel and per vertext ?</div>
+    <div class="quote">make f6 difference more visible ?</div>
+  </div>
+</section>
+
+<!-- ============================== 50 OPTIONS F6 ============================== -->
+<section class="slide" data-title="Making F6 visible: options">
+  <div class="inner">
+    <h2><small>Enhanced lighting</small>Why F6 barely changed anything</h2>
+    <p>With <b>flat</b> normals, per-pixel lighting can only change distance falloff and highlights. Measured: <b>2.4%</b> of pixels changed, by up to 24/255. Four options were put to the user:</p>
+    <div class="four">
+      <div class="card g"><h3>A · Indicator</h3>Show the mode on screen when toggled.<br><span class="pill g">chosen</span></div>
+      <div class="card g"><h3>B · Smooth normals</h3>Use the level's own normals in per-pixel mode.<br><span class="pill g">chosen</span></div>
+      <div class="card"><h3>C · Brighter specular</h3>Changes the artist's materials.<br><span class="pill">no</span></div>
+      <div class="card"><h3>D · Split screen</h3>A debug compare view.<br><span class="pill">no</span></div>
+    </div>
+    <div class="quote" style="margin-top:.8em">do A + B to have option to choose on desktop /. mobile</div>
+  </div>
+</section>
+
+<!-- ============================== 51 NORMALS DETECTIVE ============================== -->
+<section class="slide" data-title="The normals detective story">
+  <div class="inner two">
+    <div>
+      <h2><small>Enhanced lighting</small>The normals were in the wrong space</h2>
+      <p>The level has 23,895 vertex normals. Comparing its stored face normals with normals computed from the vertices:</p>
+      <ul>
+        <li>As written: <b class="bad">6,496</b> of 7,965 faces disagree.</li>
+        <li>The exporter wrote vertices in <b>world</b> space but normals in <b>object</b> space.</li>
+        <li>Rotated by each node's <code>*NODE_TM</code> rows: <b class="ok">0</b> disagree.</li>
+        <li>303 normals are NaN in the file (<code>-1.#QNB</code>), 357 face backwards → flat fallback.</li>
+      </ul>
+    </div>
+    <svg class="dg" viewBox="0 0 440 300" role="img" aria-label="Face normal mismatches">
+      <text class="s" x="20" y="30">faces whose stored normal disagrees (of 7,965)</text>
+      <rect x="20" y="60" width="380" height="40" fill="rgba(255,107,107,.55)"/><text x="30" y="86">as written: 6,496</text>
+      <rect x="20" y="120" width="240" height="40" fill="rgba(242,204,96,.45)"/><text x="30" y="146">× TM transposed: 4,106</text>
+      <rect x="20" y="180" width="4" height="40" fill="#56d364"/><text x="34" y="206" fill="#56d364">× NODE_TM rows: 0</text>
+      <text class="s" x="20" y="260">checked with a Python script before touching the loader</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 52 SKULL ============================== -->
+<section class="slide" data-title="Original vs Enhanced: the skull">
+  <div class="inner">
+    <h2><small>Enhanced lighting</small>Original vs Enhanced</h2>
+    <figure><img src="img/skull-compare.jpg" alt="The skull in Original and Enhanced lighting" loading="lazy"><figcaption>Left: Original (per-vertex, flat): facets visible. Right: Enhanced (per-pixel, smooth normals). The skull holds 2,280 of the level's smooth normals.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================== 53 ANIMATED NORMALS + INDICATOR ============================== -->
+<section class="slide" data-title="Moving normals and the indicator">
+  <div class="inner two top">
+    <div>
+      <h2><small>Enhanced lighting</small>Normals that move, and a visible switch</h2>
+      <ul>
+        <li>The skull rotates: its smooth normals turn by the object's current animation angles every step.</li>
+        <li>A 4th vertex attribute carries the smooth normal; the vertex shader picks flat or smooth by mode.</li>
+        <li><b>Original</b> stays the default: the 2011 look.</li>
+        <li>F6 or LIGHT shows "Lighting: Enhanced (per-pixel, smooth)" for 1.6 s; natively the window title shows the mode.</li>
+      </ul>
+    </div>
+    <div class="gallery" style="grid-template-columns:1fr">
+      <figure><img src="img/hall-enhanced.jpg" alt="Hall in Enhanced lighting" loading="lazy" style="max-height:40vh"><figcaption>Flat walls look nearly the same in both modes, by design</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 54 PART 7 ============================== -->
+<section class="slide hero section-slide" style="background-image:url(img/shotgun-compare.jpg)" data-title="Part 7 · The light shotgun" data-section="7">
+  <div class="inner">
+    <div class="num">7</div>
+    <h1>The light shotgun</h1>
+    <div class="quote">add a double barrel shotgun that shoots balls in random colors that are light sources and they bounce in the world with physics and we see the lighting effects</div>
+    <div class="quote">have a touch shot button</div>
+  </div>
+</section>
+
+<!-- ============================== 55 SHOTGUN DESIGN ============================== -->
+<section class="slide" data-title="Shotgun design">
+  <div class="inner">
+    <h2><small>Shotgun</small>Two barrels, three balls each</h2>
+    <svg class="dg" viewBox="0 0 960 230" role="img" aria-label="Firing timeline">
+      <line x1="30" y1="110" x2="930" y2="110" stroke="#3b4756" stroke-width="3"/>
+      <rect x="30" y="80" width="30" height="60" fill="#ff8a4c"/><text x="45" y="64" text-anchor="middle">right</text>
+      <rect x="120" y="80" width="30" height="60" fill="#ff8a4c"/><text x="135" y="64" text-anchor="middle">left</text>
+      <rect x="150" y="95" width="540" height="30" fill="rgba(147,161,176,.25)"/><text x="420" y="115" text-anchor="middle">reloading 0.9 s</text>
+      <rect x="690" y="80" width="30" height="60" fill="#ff8a4c"/><text x="705" y="64" text-anchor="middle">right</text>
+      <rect x="780" y="80" width="30" height="60" fill="#ff8a4c"/><text x="795" y="64" text-anchor="middle">left</text>
+      <text class="s" x="30" y="170">0 s</text><text class="s" x="120" y="170">0.15 s</text><text class="s" x="680" y="170">1.05 s</text>
+      <text class="s" x="30" y="210">each shot: 3 balls, ±3.5° spread, 40 units/s, random hue · hold the trigger to keep firing · max 16 balls, oldest removed</text>
+    </svg>
+    <div class="three">
+      <div class="card"><b>Desktop</b>: left mouse button or <kbd>F</kbd>. Ctrl left out on purpose: Ctrl+W would close the tab.</div>
+      <div class="card"><b>Touch</b>: an orange FIRE button next to JUMP.</div>
+      <div class="card"><b>Muzzle flash</b>: a warm light for 70 ms, plus a recoil kick on the gun.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 56 BALL PHYSICS ============================== -->
+<section class="slide" data-title="Ball physics">
+  <div class="inner two">
+    <div>
+      <h2><small>Shotgun</small>Ball physics</h2>
+      <ul>
+        <li>Gravity 30 units/s², <b>4 substeps</b> per 30 ms step: a fast ball moves 0.3 units per substep, less than its radius (0.35), so it can't tunnel through a wall.</li>
+        <li>Contact: closest point on the triangle → push out → reflect the normal speed × <b>0.6</b>, keep 97% of the sliding speed.</li>
+        <li>Balls start inside the player's collision sphere, so never inside a wall.</li>
+        <li>Life 20 s, light fades over the last 3 s.</li>
+      </ul>
+    </div>
+    <svg class="dg" viewBox="0 0 440 320" role="img" aria-label="Bouncing ball">
+      <line x1="20" y1="270" x2="420" y2="270" stroke="#8b98a7" stroke-width="3"/>
+      <path d="M40,60 Q120,60 160,262 Q210,120 260,262 Q290,190 320,262 Q335,235 350,262 L410,262" fill="none" stroke="#ff8a4c" stroke-width="2" stroke-dasharray="6 5"/>
+      <circle cx="40" cy="60" r="9" fill="#ff6bd5"/><circle cx="160" cy="262" r="9" fill="#ff6bd5"/>
+      <circle cx="260" cy="262" r="9" fill="#ff6bd5"/><circle cx="410" cy="262" r="9" fill="#ff6bd5"/>
+      <text class="s" x="170" y="110">each bounce keeps 60% of the</text><text class="s" x="170" y="128">speed into the surface</text>
+      <text class="s" x="20" y="300">floor (any static triangle)</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 57 GRID ============================== -->
+<section class="slide" data-title="Collision grid">
+  <div class="inner two">
+    <div>
+      <h2><small>Shotgun</small>Not every triangle: a grid</h2>
+      <p>The player still tests all 7,965 triangles (2011 code). 16 balls × 4 substeps × 33 steps/s would be ~17 million tests per second that way.</p>
+      <ul>
+        <li>At startup, every static triangle goes into the cells of a <b>uniform grid</b> (4-unit cells) its bounds touch.</li>
+        <li>A ball tests only the triangles in the cells it overlaps: usually a few dozen.</li>
+        <li>Animated objects aren't in the grid: balls pass through them.</li>
+      </ul>
+    </div>
+    <svg class="dg" viewBox="0 0 400 340" role="img" aria-label="Uniform grid">
+      <g class="grid">
+        <path d="M20,20 V320 M70,20 V320 M120,20 V320 M170,20 V320 M220,20 V320 M270,20 V320 M320,20 V320 M370,20 V320"/>
+        <path d="M20,20 H370 M20,70 H370 M20,120 H370 M20,170 H370 M20,220 H370 M20,270 H370 M20,320 H370"/>
+      </g>
+      <rect x="170" y="120" width="100" height="100" fill="rgba(79,209,224,.18)" stroke="#4fd1e0"/>
+      <polygon points="40,300 160,240 110,150" fill="rgba(167,139,250,.3)" stroke="#a78bfa"/>
+      <polygon points="190,140 350,90 300,210" fill="rgba(255,138,76,.3)" stroke="#ff8a4c"/>
+      <polygon points="240,300 340,260 360,310" fill="rgba(167,139,250,.3)" stroke="#a78bfa"/>
+      <circle cx="220" cy="170" r="14" fill="#f2cc60"/>
+      <text class="s" x="20" y="338">ball → 4 cells → only the orange triangle is tested</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 58 LIGHTS ============================== -->
+<section class="slide" data-title="Balls as lights">
+  <div class="inner two">
+    <div>
+      <h2><small>Shotgun</small>Every ball is a light</h2>
+      <ul>
+        <li>Colour × 2 as diffuse (the textures are dark), 0.6 × colour specular, no ambient.</li>
+        <li>Quadratic attenuation 0.01: half brightness at 10 units.</li>
+        <li>The shader now has <b>24 light slots</b>: the level's (still capped at 8) + 16 balls + the muzzle flash.</li>
+        <li>Balls are drawn as spheres with their colour as emission; the gun is lit by the same lights.</li>
+      </ul>
+    </div>
+    <svg class="dg" viewBox="0 0 440 300" role="img" aria-label="Attenuation curve">
+      <path d="M40,250 H420 M40,250 V30" stroke="#3b4756" stroke-width="2"/>
+      <path d="M40,50 C80,52 100,90 135,150 C170,200 230,226 300,238 C350,243 390,245 420,246" fill="none" stroke="#4fd1e0" stroke-width="3"/>
+      <line x1="135" y1="150" x2="135" y2="250" stroke="#ff8a4c" stroke-dasharray="4 4"/>
+      <text class="s" x="140" y="145" fill="#ff8a4c">½ at 10 units</text>
+      <text class="s" x="40" y="275">0</text><text class="s" x="130" y="275">10</text><text class="s" x="225" y="275">20</text><text class="s" x="320" y="275">30</text><text class="s" x="400" y="275">40</text>
+      <text class="s" x="46" y="44">1.0</text>
+      <text class="s" x="230" y="70">att = 1 / (1 + 0.01·d²)</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 59 SHOTGUN SHOTS ============================== -->
+<section class="slide" data-title="The shotgun in action">
+  <div class="inner">
+    <h2><small>Shotgun</small>In action</h2>
+    <div class="gallery">
+      <figure><img src="img/shotgun-0400.jpg" alt="Balls just fired" loading="lazy"><figcaption>0.4 s: six balls in the air</figcaption></figure>
+      <figure><img src="img/shotgun-1500.jpg" alt="Balls bouncing" loading="lazy"><figcaption>1.5 s: bouncing, walls tinted</figcaption></figure>
+      <figure><img src="img/shotgun-5000.jpg" alt="Balls resting" loading="lazy"><figcaption>5 s: resting, lighting the floor</figcaption></figure>
+    </div>
+    <figure style="margin-top:12px"><img src="img/shotgun-compare.jpg" alt="Original and Enhanced lighting with balls" loading="lazy" style="max-height:26vh"><figcaption>Original (left) vs Enhanced (right): per-pixel lighting makes clean pools of coloured light</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============================== 60 PART 8 ============================== -->
+<section class="slide hero section-slide" style="background-image:url(img/gun-idle.jpg)" data-title="Part 8 · Shipping it" data-section="8">
+  <div class="inner">
+    <div class="num">8</div>
+    <h1>Shipping it</h1>
+    <div class="quote">give me commands to upload to github</div>
+    <div class="quote">set up github pages for the web build</div>
+  </div>
+</section>
+
+<!-- ============================== 61 HISTORY ============================== -->
+<section class="slide" data-title="Commit history">
+  <div class="inner">
+    <h2><small>Shipping</small>The history, commit by commit</h2>
+    <table>
+      <tr><td><code>328e265</code></td><td>Original source, byte-identical to SVN r9</td></tr>
+      <tr><td><code>9976e60</code> · <code>07ef12b</code></td><td>Level and textures · documentation, credits, logs</td></tr>
+      <tr><td><code>63e7c17</code></td><td>Step 1: SDL2, no GLU, fixed step, Emscripten build</td></tr>
+      <tr><td><code>e83ef6f</code></td><td>NetBeans / SVN removed, <code>Makefile</code></td></tr>
+      <tr><td><code>2e6c4a2</code></td><td>Step 2: shader renderer, touch controls, invert Y, GPL v2 <code>LICENSE</code></td></tr>
+      <tr><td><code>ffc1bc1</code></td><td>GitHub Pages workflow</td></tr>
+      <tr><td><code>7fda62a</code> · <code>51b5db1</code></td><td>LIGHT / FLY buttons · Original / Enhanced lighting</td></tr>
+      <tr><td><code>0427a1f</code></td><td>The light shotgun and FIRE button</td></tr>
+    </table>
+    <p class="muted">Plus small log commits. Full list with details: <code>docs/history.md</code>.</p>
+  </div>
+</section>
+
+<!-- ============================== 62 PAGES PIPELINE ============================== -->
+<section class="slide" data-title="GitHub Pages pipeline">
+  <div class="inner">
+    <h2><small>Shipping</small>Push → playable in a few minutes</h2>
+    <svg class="dg" viewBox="0 0 960 260" role="img" aria-label="GitHub Actions pipeline">
+      <rect class="b" x="10" y="90" width="120" height="60" rx="8"/><text x="70" y="125" text-anchor="middle">git push</text>
+      <path class="a" d="M130,120 H160"/>
+      <rect class="b" x="162" y="90" width="150" height="60" rx="8"/><text x="237" y="116" text-anchor="middle">emsdk 7.0.1</text><text class="s" x="237" y="135" text-anchor="middle">cached</text>
+      <path class="a" d="M312,120 H342"/>
+      <rect class="bc" x="344" y="90" width="130" height="60" rx="8"/><text x="409" y="125" text-anchor="middle">make web</text>
+      <path class="a" d="M474,120 H504"/>
+      <rect class="b" x="506" y="90" width="170" height="60" rx="8"/><text x="591" y="116" text-anchor="middle">collect _site</text><text class="s" x="591" y="135" text-anchor="middle">game + /presentation</text>
+      <path class="a" d="M676,120 H706"/>
+      <rect class="bg" x="708" y="90" width="240" height="60" rx="8"/><text x="828" y="116" text-anchor="middle">GitHub Pages</text><text class="s" x="828" y="135" text-anchor="middle">bbojan.github.io/gens3</text>
+      <text class="s" x="10" y="210">.github/workflows/pages.yml · build output is never committed · this presentation is served from /gens3/presentation/</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============================== 63 BEFORE NOW ============================== -->
+<section class="slide" data-title="Then and now">
+  <div class="inner">
+    <h2><small>Summary</small>Then and now</h2>
+    <table>
+      <tr><th></th><th>2011</th><th>Now</th></tr>
+      <tr><td>Runs on</td><td>Linux, Windows (desktop)</td><td>any modern browser, phones included · macOS · Linux</td></tr>
+      <tr><td>Platform</td><td>SDL 1.2, blocking loop, busy-wait</td><td>SDL2, browser-driven loop, fixed 30 ms step</td></tr>
+      <tr><td>Rendering</td><td>OpenGL 1.x immediate mode + GLU</td><td>shaders + vertex buffers, WebGL 2 / GL 3.3 core</td></tr>
+      <tr><td>Lighting</td><td>per-vertex, flat, 8 lights</td><td>Original (identical) or Enhanced (per-pixel, smooth), 24 lights</td></tr>
+      <tr><td>Input</td><td>mouse + keyboard</td><td>+ pointer lock, touch joystick, look, 6 touch buttons</td></tr>
+      <tr><td>Extras</td><td>—</td><td>light-ball shotgun with physics</td></tr>
+      <tr><td>Docs</td><td>a short <code>Readme</code></td><td>10 documents, work log, prompts log, this deck</td></tr>
+      <tr><td>Code</td><td>6,295 lines</td><td>7,570 lines in <code>src/</code> + a 300-line web page</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============================== 64 LESSONS ============================== -->
+<section class="slide hero" style="background-image:url(img/shotgun-1500.jpg)" data-title="Lessons and thanks">
+  <div class="inner">
+    <h2><small>To wrap up</small>Lessons</h2>
+    <ul>
+      <li><b>Commit the original first</b>, and keep its line endings.</li>
+      <li><b>Read and document before porting</b>: the bug list predicted the WebAssembly crash.</li>
+      <li><b>Measure, don't guess</b>: pixel diffs, normal checks, screenshots from the engine itself.</li>
+      <li><b>Keep the old look as the default</b>, and make improvements a switch.</li>
+      <li><b>Log every prompt</b>: this deck was written from those logs.</li>
+    </ul>
+    <p class="lead">Thanks to <b>Dimitar Vangelovski</b> for Gens3.</p>
+    <p><a href="https://bbojan.github.io/gens3/">Play it</a> · <a href="https://github.com/bbojan/gens3">Source</a> · <a href="https://code.google.com/archive/p/gens3/">Original project</a></p>
+  </div>
+</section>
+
+</main>
+
+<div id="toc" aria-label="Slide list"><h2>Slides</h2><ol></ol></div>
+<nav id="bar">
+  <button id="prev" aria-label="Previous slide">←</button>
+  <div class="mid">
+    <button id="count" aria-label="Slide list">1 / 64</button>
+    <button id="fs" class="hide-s" aria-label="Fullscreen">⛶</button>
+  </div>
+  <button id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var n = slides.length, cur = 0;
+  var countBtn = document.getElementById('count'), progress = document.getElementById('progress');
+  var toc = document.getElementById('toc'), tocList = toc.querySelector('ol');
+
+  slides.forEach(function (s, i) {
+    var li = document.createElement('li');
+    li.textContent = s.getAttribute('data-title') || ('Slide ' + (i + 1));
+    if (s.hasAttribute('data-section')) li.className = 'sec';
+    li.addEventListener('click', function () { show(i); toggleToc(false); });
+    tocList.appendChild(li);
+  });
+
+  function show(i) {
+    i = Math.max(0, Math.min(n - 1, i));
+    slides.forEach(function (s, k) {
+      s.classList.toggle('active', k === i);
+      s.classList.toggle('past', k < i);
+    });
+    if (i !== cur) slides[i].scrollTop = 0;
+    cur = i;
+    countBtn.textContent = (i + 1) + ' / ' + n;
+    progress.style.width = ((i + 1) / n * 100) + '%';
+    var items = tocList.children;
+    for (var k = 0; k < items.length; k++) items[k].classList.toggle('cur', k === i);
+    if (location.hash !== '#' + (i + 1)) history.replaceState(null, '', '#' + (i + 1));
+    document.title = (slides[i].getAttribute('data-title') || 'Gens3') + ' · Gens3 presentation';
+  }
+  function next() { show(cur + 1); }
+  function prev() { show(cur - 1); }
+  function toggleToc(open) {
+    toc.classList.toggle('open', open === undefined ? !toc.classList.contains('open') : open);
+    if (toc.classList.contains('open')) { var c = tocList.children[cur]; if (c) c.scrollIntoView({ block: 'center' }); }
+  }
+  function fullscreen() {
+    var d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); }
+    else if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  }
+
+  document.getElementById('next').addEventListener('click', next);
+  document.getElementById('prev').addEventListener('click', prev);
+  countBtn.addEventListener('click', function () { toggleToc(); });
+  document.getElementById('fs').addEventListener('click', fullscreen);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (el) {
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', function () { show(parseInt(el.getAttribute('data-go'), 10) - 1); });
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'PageDown': case ' ': case 'Enter': e.preventDefault(); next(); break;
+      case 'ArrowLeft': case 'PageUp': case 'Backspace': e.preventDefault(); prev(); break;
+      case 'Home': e.preventDefault(); show(0); break;
+      case 'End': e.preventDefault(); show(n - 1); break;
+      case 't': case 'T': case 'o': case 'O': toggleToc(); break;
+      case 'f': case 'F': fullscreen(); break;
+      case 'Escape': toggleToc(false); break;
+    }
+  });
+
+  // swipe left / right (vertical drags still scroll a long slide)
+  var sx = 0, sy = 0, st = 0, tracking = false;
+  document.getElementById('deck').addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) { tracking = false; return; }
+    tracking = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, { passive: true });
+  document.getElementById('deck').addEventListener('touchend', function (e) {
+    if (!tracking) return;
+    tracking = false;
+    var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4 && Date.now() - st < 800) { if (dx < 0) next(); else prev(); }
+  }, { passive: true });
+
+  window.addEventListener('hashchange', function () { var h = parseInt(location.hash.slice(1), 10); if (h) show(h - 1); });
+  var start = parseInt(location.hash.slice(1), 10);
+  show(start ? start - 1 : 0);
+})();
+</script>
+</body>
+</html>

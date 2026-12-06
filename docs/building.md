@@ -45,14 +45,15 @@ Changes made for the port:
 | Renderer | Fixed-function immediate mode → vertex buffers and one shader pair that reproduces the original lighting (`DrawGL.cpp`, `Lighting.cpp`). `GLCompat.cpp`, the stand-ins for Emscripten's GL emulation, was removed |
 | Touch | `web/shell.html` drives exported functions (`gens3_touch_move`, `gens3_touch_look`, `gens3_touch_jump`, `gens3_set_invert_y`, `gens3_get_invert_y`, `gens3_toggle_lighting`, `gens3_get_lighting`, `gens3_set_noclip`, `gens3_get_noclip`, `gens3_fire`) |
 | Headers | `<SDL/SDL.h>` → `<SDL.h>`. GL headers as in the table above |
-| Debug | `GENS3_SCREENSHOT=out.ppm ./build/native/gens3` renders for 2 s without grabbing the mouse, saves the frame and quits. With it, `GENS3_LIGHTING=enhanced` starts in Enhanced lighting and `GENS3_CAMERA="px py pz vx vy vz"` sets the camera position and look-at point (no-clip on). Example: `GENS3_CAMERA="-4 -2 -33 -9.1 -2.8 -42"` looks at the skull. `GENS3_FIRE=1` holds the trigger for the first 1.2 s and `GENS3_SCREENSHOT_MS` sets when the frame is saved (default 2000) |
+| Debug | `GENS3_SCREENSHOT=out.ppm ./build/native/gens3` renders for 2 s without grabbing the mouse, saves the frame and quits. With it, `GENS3_LIGHTING=enhanced` starts in Enhanced lighting and `GENS3_CAMERA="px py pz vx vy vz"` sets the camera position and look-at point (no-clip on). Example: `GENS3_CAMERA="-4 -2 -33 -9.1 -2.8 -42"` looks at the skull. `GENS3_FIRE=1` holds the trigger for the first 1.2 s and `GENS3_SCREENSHOT_MS` sets when the frame is saved (default 2000). `GENS3_NOGUN=1` hides the gun |
 
 ## GitHub Pages
 
 The web build is published at <https://bbojan.github.io/gens3/>.
 `.github/workflows/pages.yml` runs on every push to `main` (and by hand from the
 Actions tab). It installs Emscripten 7.0.1 with emsdk, runs `make web`, and deploys
-`index.html`, `.js`, `.wasm` and `.data` to Pages. The repository's Pages source must
+`index.html`, `.js`, `.wasm` and `.data` to Pages, plus `presentation/` (the slide
+deck, one HTML file and its images) at <https://bbojan.github.io/gens3/presentation/>. The repository's Pages source must
 be set to **GitHub Actions** (Settings → Pages). When the local Emscripten is
 upgraded, change `EMSDK_VERSION` in the workflow to match.
 

@@ -41,3 +41,4 @@ The user's requests to Claude in this project, word for word, oldest first.
 | 35 | 2026-12-07 | after all this try to add a double barrel shotgun that shoots balls in random colors that are light sources and they bounce in the world with physics and we see the lighting effects |
 | 36 | 2026-12-07 | have a touch shot button |
 | 37 | 2026-12-07 | are you sure touch events work for safari webkit and chrome |
+| 38 | 2026-12-07 | now prepare a presentation that will be in html format with changing slides like 64 slides with diagrams screenshots what engine did we had , what did we do to port it to web , what is it now , how was it achieved based on the documentation and the prompts log , and whatever you can that will help you<br>i want to be able to open it on pc/mobile from a subfolder in gh page under the root https://bbojan.github.io/gens3/presentation |

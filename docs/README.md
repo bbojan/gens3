@@ -8,7 +8,8 @@ Google Code: [source](https://code.google.com/archive/p/gens3/source/default/sou
 from an SVN working copy of `gens3.googlecode.com/svn/trunk/gens3` at revision 9.
 
 **Play it in the browser:** <https://bbojan.github.io/gens3/> (source:
-<https://github.com/bbojan/gens3>).
+<https://github.com/bbojan/gens3>). **Presentation** (64 slides, desktop and phone):
+<https://bbojan.github.io/gens3/presentation/>.
 
 It loads a level exported from 3ds Max as an ASCII scene file (`.ase`), renders it, and
 lets you walk around it with sphere-vs-triangle collision,

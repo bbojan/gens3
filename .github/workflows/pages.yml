@@ -46,6 +46,8 @@ jobs:
         run: |
           mkdir _site
           cp build/web/index.html build/web/index.js build/web/index.wasm build/web/index.data _site/
+          mkdir _site/presentation
+          cp -r presentation/index.html presentation/img _site/presentation/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v6

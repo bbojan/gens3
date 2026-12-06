@@ -5,6 +5,21 @@ in [prompts-log.md](prompts-log.md).
 
 ## 2026-12-07
 
+### Presentation
+- `presentation/index.html`: one self-contained page with 64 slides, built from the
+  docs, the work log and the prompts log. Eight parts: the 2011 engine, the level
+  format, the browser plan, step 1 (SDL2 + Emscripten), step 2 (shader renderer),
+  touch, Enhanced lighting, the shotgun, and the result. Diagrams are inline SVG.
+- 17 images in `presentation/img/`: native screenshots taken with
+  `GENS3_SCREENSHOT` / `GENS3_CAMERA` (new `GENS3_NOGUN=1` hides the gun for level
+  shots) and browser-pane captures of the web build on desktop and touch.
+- Navigation: ←/→, Space, PgUp/PgDn, Home/End, swipe on touch, T for the slide list,
+  F for fullscreen; the slide number is kept in the URL (`#12`).
+- The Pages workflow copies it to `_site/presentation/`, so it is served at
+  <https://bbojan.github.io/gens3/presentation/>.
+- **Verified** in the browser pane at desktop size, 375×812 and 812×375: no sideways
+  overflow (wide grids and tables were fixed), all images load, no console errors.
+
 ### Step 2: shader renderer (OpenGL 3.3 core / WebGL 2)
 - Rewrote `src/DrawGL.cpp` and `src/Lighting.cpp` around vertex buffers and one
   shader pair. The shader computes the fixed-function lighting formula (emission +
