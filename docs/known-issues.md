@@ -1,7 +1,9 @@
 # Known issues
 
-Found by reading the code. None of these has been reproduced at runtime, because no
-level assets are available.
+Found by reading the original code. Items that ~~are struck through~~ are fixed in
+this port; the rest are still present. The level itself was checked against the
+loader's risks: it has no sub-materials, no out-of-range material IDs and only 3
+enabled lights, so the original code runs it without hitting the crash bugs below.
 
 ## Crashes / undefined behaviour
 
@@ -13,12 +15,15 @@ level assets are available.
   `~CMaterial` and each `~CSubMaterial` then `delete` the same pointer (double free).
   The fix is to `new` a `CMapDiffuse` when a `*SUBMATERIAL` (or `*MAP_DIFFUSE`) begins.
 
-- **More than 8 enabled lights.** `SetupLights` / `UpdateLights` index
-  `GL_Light[clight]`, which has 8 entries, without a bounds check
-  (`src/Lighting.cpp`).
-- **Sub-material ID out of range.** Faces call `GetSubMaterial(meshFace.GetMeshMtlID())`
+- ~~**More than 8 enabled lights.** `SetupLights` / `UpdateLights` index
+  `GL_Light[clight]`, which has 8 entries, without a bounds check.~~ Fixed by the
+  shader renderer: lights after the 8th are ignored (`GetLightParams`).
+- ~~**Sub-material ID out of range.** Faces call `GetSubMaterial(meshFace.GetMeshMtlID())`
   directly. 3ds Max wraps material IDs modulo the sub-material count, Gens3 doesn't, so
-  a face with `MTLID ≥ NUMSUBMTLS` reads past the vector (`src/DrawGL.cpp`).
+  a face with `MTLID ≥ NUMSUBMTLS` reads past the vector.~~ Fixed: the renderer wraps
+  the ID like 3ds Max.
+- ~~**Degenerate triangles.** `CalculateNormal` divides by the normal's length, which
+  is 0 for a triangle with zero area.~~ Fixed: such triangles get a zero normal.
 - **Missing `*SCENE_FILENAME`.** `m_pScene` is only created by that tag. Any material
   or object before it dereferences NULL.
 - **Malformed lines.** The parser indexes `strTokens[n]` by fixed position without
@@ -26,33 +31,38 @@ level assets are available.
   few words, reads out of bounds.
 - **`setvbuf(..., sizeof(m_theBuffer))`** passes the size of a pointer (8), not 1024.
   The allocated buffer is also never freed (`src/LoaderASE.cpp`).
-- **Texture limit.** `LoadGLTextures` puts two `std::string[10000]` arrays on the stack.
-  `MAX_TEXTURES` is defined separately in two files.
-- **Fullscreen with no modes.** `SDL_ListModes` can return `NULL` or `(SDL_Rect**)-1`.
-  Both are dereferenced without a check.
+- **Texture limit.** ~~`LoadGLTextures` puts two `std::string[10000]` arrays on the
+  stack~~ (moved to the heap: they overflowed the 64 KB WebAssembly stack).
+  `MAX_TEXTURES` is still defined separately in two files.
+- ~~**Fullscreen with no modes.** `SDL_ListModes` can return `NULL` or `(SDL_Rect**)-1`.
+  Both are dereferenced without a check.~~ Gone with SDL2, which uses desktop
+  fullscreen.
 
 ## Incorrect behaviour
 
-- **Transparent faces are sorted with the wrong depth.** `TrTransform` multiplies by
+- ~~**Transparent faces are sorted with the wrong depth.** `TrTransform` multiplies by
   the modelview matrix using `VectorMatrixMult`, which reads OpenGL's column-major
   matrix as row-major. The "view z" it computes is therefore
   `m[8]x + m[9]y + m[10]z`: transposed rotation, and the camera translation is ignored.
-  The sort is also descending, which puts the nearest faces first. The correct view z
-  is `m[2]x + m[6]y + m[10]z + m[14]`, sorted ascending (most negative = farthest =
-  drawn first). This is still present in the port; it is planned for the WebGL 2
-  renderer.
+  The sort is also descending, which puts the nearest faces first.~~ Fixed in the
+  shader renderer: view z is `m[2]x + m[6]y + m[10]z + m[14]`, sorted ascending (most
+  negative = farthest = drawn first).
 - ~~`GL_TEXTURE_MAG_FILTER` is set to `GL_LINEAR_MIPMAP_LINEAR`, which is invalid for
   magnification.~~ Fixed in the SDL2 port (now `GL_LINEAR`).
 - UV offset and tiling from the ASE file are parsed but never applied.
-- ASE normals and smoothing groups are ignored. All lighting is flat per face.
-- Animation steps are per frame, not per second. Speed depends on the frame rate.
-- Jump has no impulse: holding Space pushes the player up 0.33 units per frame until
+- ASE normals and smoothing groups are ignored. All lighting is flat per face. The
+  port keeps this, to look like the original.
+- ~~Animation steps are per frame, not per second. Speed depends on the frame
+  rate.~~ Fixed: animation, movement and gravity run in fixed 30 ms steps.
+- Jump has no impulse: holding Space pushes the player up 0.33 units per step until
   the growing free-fall gravity catches up, so jump height depends on how long the
-  key is held.
-- Transparent-face sort keys are computed once from load-time vertices, so they are
-  wrong for animated transparent objects.
-- The keyboard state pointer is only refreshed on `SDL_KEYDOWN`. This works because
-  SDL 1.2 returns a pointer to a live array, but it is fragile.
+  key is held. (Since the fixed step, it no longer also depends on the frame rate.)
+- ~~Transparent-face sort keys are computed once from load-time vertices, so they are
+  wrong for animated transparent objects.~~ Fixed: sorted from the current vertices.
+- ~~The keyboard state pointer is only refreshed on `SDL_KEYDOWN`. This works because
+  SDL 1.2 returns a pointer to a live array, but it is fragile.~~ The port reads
+  `SDL_GetKeyboardState` once at startup; SDL2 documents that pointer as valid for the
+  whole run.
 
 ## Performance
 
@@ -61,10 +71,18 @@ level assets are available.
 - Getters return `std::vector` by value. For example, `pScene->GetAnimObjects()[j]`
   inside a loop copies the whole vector each iteration, and `pMesh->SetVertexList` /
   `Animate` allocate a new vertex vector per animated object per frame.
-- Immediate-mode rendering re-sends every vertex and recomputes every normal each
-  frame.
-- The frame cap is a busy-wait (`while (SDL_GetTicks() - t < 30) {}`), so one CPU core
-  stays at 100%.
+- ~~Immediate-mode rendering re-sends every vertex and recomputes every normal each
+  frame.~~ Fixed: static geometry stays in a vertex buffer. Animated objects and the
+  sorted transparent faces (about 1,800) are still re-uploaded.
+- ~~The frame cap is a busy-wait (`while (SDL_GetTicks() - t < 30) {}`), so one CPU core
+  stays at 100%.~~ Fixed: vsync natively, `requestAnimationFrame` in the browser.
+
+## Port-specific
+
+- On iOS, Safari only allows fullscreen for video, so the ⛶ button does nothing on an
+  iPhone. Adding the page to the home screen gives a full-screen view.
+- The web page needs WebGL 2. There is no WebGL 1 fallback.
+- No Windows build is set up (it would need a GL function loader).
 
 ## Code health
 

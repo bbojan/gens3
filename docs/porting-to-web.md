@@ -1,5 +1,12 @@
 # Porting Gens3 to the browser
 
+> **Status (2026-12-07):** Options A and B are done, Option C was not taken (the
+> user's decision). The engine runs in the browser through Emscripten with its own
+> WebGL 2 renderer, and natively with OpenGL 3.3 core from the same code. See
+> [building.md](building.md) for the commands and [worklog.md](worklog.md) for the
+> history. The rest of this page is the plan as written before the work, with notes on
+> how it turned out.
+
 Gens3 is a good candidate for a browser port. It is small (about 6k lines), has a single
 level file, uses no threads, sockets or OS-specific code, and its rendering is simple.
 Three things stand in the way:
@@ -51,6 +58,12 @@ spent on the main loop, input and GLU. The catch is that legacy GL emulation is 
 with immediate mode and covers only part of the API. It is good for getting something
 running, but not a final solution.
 
+**How it went:** done in one session. Instead of scaling by the frame interval (step 2),
+the simulation runs in fixed 30 ms steps, which keeps the original feel exactly. The
+GL emulation lacked `glMaterialf`, `glLightf` and `glLightModeli` and had no point
+lights or attenuation, so the lighting was only approximate until Option B. The one
+crash was a stack overflow in `LoadGLTextures`.
+
 ## Option B — Emscripten + a real WebGL renderer (best long-term)
 
 The same as Option A, but rewrite `DrawGL.cpp` and `Lighting.cpp` (about 800 lines)
@@ -70,6 +83,12 @@ for OpenGL ES 3 / WebGL 2:
 **Effort:** medium. It gives much better performance and appearance, and moves the
 codebase to modern GL everywhere.
 
+**How it went:** done. The shader reproduces the fixed-function lighting exactly
+(per-vertex by default, per-pixel on F6) instead of switching to Blinn-Phong with
+smooth normals, so the level looks as it did in 2011. Animated objects re-upload their
+vertices; transparent faces are sorted per face with the corrected depth. Touch
+controls were added to the page for phones.
+
 ## Option C — Rewrite in TypeScript + three.js / Babylon.js
 
 Port the *design* rather than the code: write an ASE loader (or convert the level to
@@ -79,9 +98,11 @@ camera and collision code (`Camera.cpp` + `3DMath`, about 650 lines) to TypeScri
 **Effort:** medium to large, and the result is no longer Gens3's C++. In exchange you
 get the easiest web tooling, and it fits naturally into a web page or an artifact.
 
+**Not taken.**
+
 ## Recommendation
 
 Start with **Option A** to get it running in a browser quickly. Then, if the project
 continues, move the renderer to **Option B**, which also fixes the modern-desktop
-build. Any route needs a level to test with. `maps/map00.ase` and `textures/` are
-missing, so first find the original assets or create a small test scene.
+build. Any route needs a level to test with. ~~`maps/map00.ase` and `textures/` are
+missing~~ (the user has since added them).

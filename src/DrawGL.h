@@ -2,67 +2,118 @@
  * Copyright 2010 Dimitar Vangelovski
  *
  * This file is part of the Gens3 3D Engine.
- * 
+ *
  * The Gens3 3D Engine is free software; you can redistribute it and/or
  * modify it under the terms of version 2 of the GNU General Public
  * License as published by the Free Software Foundation.
- * 
+ *
  * The Gens3 3D Engine is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
  * General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with the Gens3 3D Engine; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
  * 02110-1301, USA
  * **********************************************************/
 
-
 #pragma once
 
+#include "common.h"
+#include "3DMath.h"
+#include "Lighting.h"
 #include <vector>
 
 class CScene;
+class CMesh;
 
-// Transparent polygons data
-struct STrData
-{
-	int	iGeomIndex;
-	int	iFaceIndex;
-
-	// Average polygon vertex taken from all the polygon vertices
-	float	x;
-	float	y;
-	float	z;
-
-	// Transformed vertex coordinates with the MODELVIEW matrix
-	// The Z coordinate from this vertex will be used to sort the polygons back-to-front
-	float	xv;
-	float	yv;
-	float	zv;
-};
-
+// Shader-based renderer (OpenGL 3.3+ core / OpenGL ES 3.0 / WebGL 2).
+// It reproduces the original fixed-function look: flat per-face normals, positional
+// lights with quadratic attenuation, local-viewer specular, GL_MODULATE texturing,
+// and a back-to-front sorted, blended, two-sided pass for transparent faces.
 class CDrawGL
 {
 public:
-
 	CDrawGL();
 	~CDrawGL();
 
 	bool	InitializeGL(CScene * pScene);
 	void	DeinitializeGL();
+
+	// call once per frame before drawing (matrices are column-major, OpenGL style)
+	void	SetView(const float projection[16], const float view[16], const CVector &vCameraPos);
+
 	void	DrawNonTransparentSurfaces(CScene * pScene);
 	void	DrawTransparentSurfaces(CScene * pScene);
 	void	AnimateObjects(CScene * pScene);
 
-private:
-	// Transparent polygon functions
-	inline void	TrSwap(int i, int j) { STrData trTemp = m_TrData[i]; m_TrData[i] = m_TrData[j]; m_TrData[j] = trTemp; }
-	void		TrQSort(int l, int r);
-	void		TrTransform();
-	void		TrInit(CScene * pScene);
+	// F6: per-vertex lighting (the original look) or per-pixel lighting (smoother)
+	void	TogglePerPixelLighting() { m_bPerPixel = !m_bPerPixel; }
+	bool	IsPerPixelLighting() const { return m_bPerPixel; }
 
 private:
-	std::vector<STrData>	m_TrData;
+	struct SVertexGL
+	{
+		float	px, py, pz;
+		float	nx, ny, nz;
+		float	u, v;
+	};
+
+	struct SMaterialGL
+	{
+		SMaterialParams	params;
+		unsigned int	texture;	// GL texture name
+	};
+
+	struct SRange
+	{
+		int	first;		// first vertex in the VBO
+		int	count;		// vertex count
+		int	material;	// index into m_Materials
+	};
+
+	struct SGeomDraw
+	{
+		int					geom;		// index of the CGeomObject in the scene
+		bool				animated;	// vertices change every frame
+		int					first;		// first vertex of this object in the VBO
+		std::vector<int>	faces;		// face indices, in VBO order
+		std::vector<SRange>	ranges;
+	};
+
+	struct STransparentFace
+	{
+		int		geom;
+		int		face;
+		int		material;
+		float	depth;	// view-space z of the face centre (sort key)
+	};
+
+	bool	CreateProgram();
+	int		AddMaterial(CScene * pScene, int iMatRef, int iSubMat, bool bAlpha);
+	void	FillFace(CMesh * pMesh, int iFace, SVertexGL * pOut);
+	void	SetFrameUniforms(CScene * pScene, bool bTwoSided);
+	void	SetMaterialUniforms(int iMaterial);
+
+private:
+	unsigned int	m_uProgram;
+	unsigned int	m_uOpaqueVAO, m_uOpaqueVBO;
+	unsigned int	m_uTransVAO, m_uTransVBO;
+
+	std::vector<SMaterialGL>		m_Materials;
+	std::vector<SGeomDraw>			m_OpaqueGeoms;
+	std::vector<STransparentFace>	m_TransFaces;
+	std::vector<SVertexGL>			m_TransVertices;	// rebuilt every frame in sorted order
+
+	float	m_fViewProj[16];
+	float	m_fView[16];
+	CVector	m_vCameraPos;
+	bool	m_bPerPixel;
+	int		m_iBoundMaterial;
+
+	// uniform locations
+	int		m_locViewProj, m_locCameraPos, m_locPerPixel, m_locTwoSided, m_locTexture;
+	int		m_locLightCount, m_locLightPos, m_locLightAmb, m_locLightDif, m_locLightSpe, m_locLightQuad;
+	int		m_locMatAmb, m_locMatDif, m_locMatSpe, m_locMatEmi, m_locMatShin;
 };

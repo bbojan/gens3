@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Gens3 3D Engine</title>
 <style>
   :root { color-scheme: dark; }
@@ -10,31 +12,74 @@
                font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
   #stage { position: relative; width: min(96vw, calc(90vh * 4 / 3)); aspect-ratio: 4 / 3; }
-  /* SDL sets an inline canvas size; keep the canvas filling the 4:3 stage */
+  /* SDL sets an inline canvas size; keep the canvas filling the stage */
   #stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; background: #000; outline: none; }
-  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
-             justify-content: center; gap: 8px; background: rgba(0,0,0,.6); cursor: pointer; text-align: center; }
+  #overlay { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; gap: 8px; background: rgba(0,0,0,.6); cursor: pointer; text-align: center; padding: 12px; box-sizing: border-box; }
   #overlay.hidden { display: none; }
   #overlay h1 { margin: 0; font-size: 28px; letter-spacing: .04em; }
   #status { color: #8b949e; }
-  .keys { color: #8b949e; font-size: 13px; }
+  .hint { color: #8b949e; font-size: 13px; }
+  .credit { color: #8b949e; font-size: 12px; margin-top: 6px; }
   kbd { border: 1px solid #30363d; border-radius: 4px; padding: 0 5px; background: #161b22; font-size: 12px; }
   footer { color: #8b949e; font-size: 12px; text-align: center; max-width: 900px; padding: 0 12px; }
   a { color: #58a6ff; }
+  .touch-only { display: none; }
+
+  /* ---- touch mode (auto-detected) ---- */
+  body.touch { gap: 0; overflow: hidden; overscroll-behavior: none; }
+  body.touch #stage { width: 100vw; height: 100vh; height: 100dvh; aspect-ratio: auto; }
+  body.touch footer, body.touch .mouse-only { display: none; }
+  body.touch .touch-only { display: block; }
+  #touch { position: absolute; inset: 0; z-index: 2; display: none; touch-action: none;
+           -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.touch #touch { display: block; }
+  #stick-base, #stick-knob { position: absolute; border-radius: 50%; pointer-events: none; display: none; transform: translate(-50%, -50%); }
+  #stick-base { width: 120px; height: 120px; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); }
+  #stick-knob { width: 56px; height: 56px; background: rgba(255,255,255,.35); }
+  .tbtn { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12);
+          color: rgba(255,255,255,.85); font: 600 13px system-ui, sans-serif; display: flex; align-items: center; justify-content: center; }
+  .tbtn.down { background: rgba(255,255,255,.35); }
+  #btn-jump { width: 76px; height: 76px; right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); }
+  #btn-full { width: 44px; height: 44px; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 18px; }
+  #btn-invert { width: 44px; height: 44px; right: calc(72px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 11px; }
+  #btn-invert.on { background: rgba(88,166,255,.45); border-color: rgba(88,166,255,.8); }
+  #rotate { position: absolute; left: 50%; top: calc(76px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 4;
+            display: none; pointer-events: none; white-space: nowrap; font-size: 13px;
+            background: rgba(0,0,0,.8); border: 1px solid #30363d; border-radius: 8px; padding: 6px 12px; }
+  @media (orientation: portrait) { body.touch #rotate.show { display: flex; } }
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+
+  <div id="touch" aria-hidden="true">
+    <div id="stick-base"></div><div id="stick-knob"></div>
+    <div class="tbtn" id="btn-jump">JUMP</div>
+    <div class="tbtn" id="btn-full" title="Fullscreen">⛶</div>
+    <div class="tbtn" id="btn-invert" title="Invert vertical look">INV Y</div>
+  </div>
+
   <div id="overlay">
     <h1>Gens3</h1>
     <div id="status">Loading…</div>
-    <div class="keys">
+    <div class="hint mouse-only">
       Click to play · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · mouse look ·
-      <kbd>Space</kbd> jump · <kbd>F8</kbd> no-clip · <kbd>F5</kbd> invert mouse ·
-      <kbd>F12</kbd> fullscreen · <kbd>Esc</kbd> release mouse
+      <kbd>Space</kbd> jump · <kbd>F8</kbd> no-clip · <kbd>F5</kbd> invert Y ·
+      <kbd>F6</kbd> lighting · <kbd>F12</kbd> fullscreen · <kbd>Esc</kbd> release mouse
+    </div>
+    <div class="hint touch-only">
+      Left side: drag to move · Right side: drag to look · JUMP button to jump · INV Y inverts looking up/down
+    </div>
+    <div class="credit touch-only">
+      Gens3 3D Engine by <strong>Dimitar Vangelovski</strong> (2009–2011) · GNU GPL v2 ·
+      <a href="https://code.google.com/archive/p/gens3/source/default/source">source</a> ·
+      <a href="https://code.google.com/archive/p/gens3/downloads">downloads</a>
     </div>
   </div>
+
+  <div id="rotate">Turn your phone sideways for the best view.</div>
 </div>
 <footer>
   Gens3 3D Engine by <strong>Dimitar Vangelovski</strong> (2009–2011): engine, level and textures.
@@ -44,25 +89,149 @@
   Browser port built with Emscripten.
 </footer>
 <script>
+  var stage = document.getElementById('stage');
   var overlay = document.getElementById('overlay');
   var statusEl = document.getElementById('status');
   var canvas = document.getElementById('canvas');
   var ready = false;
-  overlay.addEventListener('click', function () {
-    if (!ready) return;
+
+  // ---- touch autodetect: coarse pointer (phones, tablets) or the first real touch ----
+  var touchMode = false;
+  function enableTouchMode() {
+    if (touchMode) return;
+    touchMode = true;
+    document.body.classList.add('touch');
+    document.getElementById('rotate').classList.add('show');
+    if (ready) statusEl.textContent = 'Tap to play';
+    window.dispatchEvent(new Event('resize'));	// let SDL pick up the new canvas size
+  }
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) enableTouchMode();
+  window.addEventListener('touchstart', enableTouchMode, { passive: true, once: true });
+  window.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch') enableTouchMode(); });
+
+  // ---- invert vertical look: same setting as F5 in the engine, remembered by the browser ----
+  var INVERT_KEY = 'gens3.invertY';
+  function getInvert() { return ready && Module._gens3_get_invert_y ? Module._gens3_get_invert_y() === 1 : false; }
+  function setInvert(on) {
+    if (ready && Module._gens3_set_invert_y) Module._gens3_set_invert_y(on ? 1 : 0);
+    try { localStorage.setItem(INVERT_KEY, on ? '1' : '0'); } catch (e) {}
+    document.getElementById('btn-invert').classList.toggle('on', on);
+  }
+  function savedInvert() { try { return localStorage.getItem(INVERT_KEY) === '1'; } catch (e) { return false; } }
+
+  // the game uses F5 (invert Y), F6 (lighting) and F8 (no-clip): keep the browser from
+  // reloading the page (F5) or jumping to the address bar (F6) while playing
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'F5' || e.key === 'F6' || e.key === 'F8') {
+      e.preventDefault();
+      if (e.key === 'F5') setTimeout(function () { setInvert(getInvert()); }, 100);	// save the toggled state
+    }
+  }, true);
+
+  // ---- start / pause overlay ----
+  overlay.addEventListener('click', function (e) {
+    if (!ready || e.target.tagName === 'A') return;
+    if (touchMode) { overlay.classList.add('hidden'); return; }
     canvas.focus();
     canvas.requestPointerLock && canvas.requestPointerLock();
   });
   document.addEventListener('pointerlockchange', function () {
+    if (touchMode) return;
     overlay.classList.toggle('hidden', document.pointerLockElement === canvas);
     if (ready && document.pointerLockElement !== canvas) statusEl.textContent = 'Paused: click to continue';
   });
+
+  // ---- touch controls: floating joystick (left half), look drag (right half), buttons ----
+  (function () {
+    var touchEl = document.getElementById('touch');
+    var base = document.getElementById('stick-base'), knob = document.getElementById('stick-knob');
+    var jumpBtn = document.getElementById('btn-jump'), fullBtn = document.getElementById('btn-full');
+    var RADIUS = 60;			// joystick travel in CSS pixels
+    var LOOK_SPEED = 1.6;		// look: engine "mouse pixels" per CSS pixel dragged
+    var stick = null;			// { id, x0, y0 }
+    var looks = {};				// pointerId -> { x, y }
+    var lookRestX = 0, lookRestY = 0;
+
+    function api(name) { return Module['_gens3_touch_' + name]; }
+    function setMove(f, s) { if (ready && api('move')) api('move')(f, s); }
+
+    function localXY(e) { var r = touchEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width }; }
+    function place(el, x, y) { el.style.left = x + 'px'; el.style.top = y + 'px'; }
+
+    touchEl.addEventListener('pointerdown', function (e) {
+      if (e.target.classList.contains('tbtn')) return;
+      e.preventDefault();
+      try { touchEl.setPointerCapture(e.pointerId); } catch (err) {}	// keep tracking a finger that leaves the element
+      var p = localXY(e);
+      if (p.x < p.w / 2 && !stick) {
+        stick = { id: e.pointerId, x0: p.x, y0: p.y };
+        base.style.display = knob.style.display = 'block';
+        place(base, p.x, p.y); place(knob, p.x, p.y);
+      } else {
+        looks[e.pointerId] = { x: e.clientX, y: e.clientY };
+      }
+    });
+    touchEl.addEventListener('pointermove', function (e) {
+      if (stick && e.pointerId === stick.id) {
+        e.preventDefault();
+        var p = localXY(e), dx = p.x - stick.x0, dy = p.y - stick.y0;
+        var len = Math.hypot(dx, dy);
+        if (len > RADIUS) { dx *= RADIUS / len; dy *= RADIUS / len; }
+        place(knob, stick.x0 + dx, stick.y0 + dy);
+        setMove(-dy / RADIUS, dx / RADIUS);		// up = forward, right = strafe right
+      } else if (looks[e.pointerId]) {
+        e.preventDefault();
+        var l = looks[e.pointerId];
+        var mx = (e.clientX - l.x) * LOOK_SPEED + lookRestX;
+        var my = (e.clientY - l.y) * LOOK_SPEED + lookRestY;
+        var ix = Math.trunc(mx), iy = Math.trunc(my);
+        lookRestX = mx - ix; lookRestY = my - iy;
+        l.x = e.clientX; l.y = e.clientY;
+        if (ready && (ix || iy) && api('look')) api('look')(ix, iy);
+      }
+    });
+    function end(e) {
+      if (stick && e.pointerId === stick.id) {
+        stick = null;
+        base.style.display = knob.style.display = 'none';
+        setMove(0, 0);
+      }
+      delete looks[e.pointerId];
+    }
+    touchEl.addEventListener('pointerup', end);
+    touchEl.addEventListener('pointercancel', end);
+
+    document.getElementById('btn-invert').addEventListener('pointerdown', function (e) {
+      e.preventDefault(); e.stopPropagation(); setInvert(!getInvert());
+    });
+
+    function jump(held) { jumpBtn.classList.toggle('down', held); if (ready && api('jump')) api('jump')(held ? 1 : 0); }
+    jumpBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); jump(true); });
+    jumpBtn.addEventListener('pointerup', function () { jump(false); });
+    jumpBtn.addEventListener('pointercancel', function () { jump(false); });
+    jumpBtn.addEventListener('pointerleave', function () { jump(false); });
+
+    fullBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var el = document.documentElement;
+      if (document.fullscreenElement) { document.exitFullscreen(); return; }
+      var req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) req.call(el).then(function () {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+      }).catch(function () {});
+    });
+
+    // stop the page from scrolling / zooming while playing
+    document.addEventListener('touchmove', function (e) { if (touchMode) e.preventDefault(); }, { passive: false });
+  })();
+
   var Module = {
     canvas: canvas,
     print: function (t) { console.log(t); },
     printErr: function (t) { console.warn(t); },
     setStatus: function (t) { if (!ready) statusEl.textContent = t || 'Loading…'; },
-    onRuntimeInitialized: function () { ready = true; statusEl.textContent = 'Click to play'; }
+    onRuntimeInitialized: function () { ready = true; statusEl.textContent = touchMode ? 'Tap to play' : 'Click to play'; },
+    postRun: [function () { setInvert(savedInvert()); }]	// restore the saved invert-Y choice
   };
   window.addEventListener('error', function (e) { statusEl.textContent = 'Error: ' + e.message; });
 </script>

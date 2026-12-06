@@ -3,6 +3,54 @@
 What has been done on this project, newest first. Prompts are recorded word for word
 in [prompts-log.md](prompts-log.md).
 
+## 2026-12-07
+
+### Step 2: shader renderer (OpenGL 3.3 core / WebGL 2)
+- Rewrote `src/DrawGL.cpp` and `src/Lighting.cpp` around vertex buffers and one
+  shader pair. The shader computes the fixed-function lighting formula (emission +
+  Σ attenuation × (ambient + diffuse + specular), local viewer, `GL_MODULATE`), per
+  vertex by default like the original; **F6** switches to per-pixel.
+- Opaque geometry: one VBO grouped by object and material (18,372 vertices, 82
+  objects, 21 materials); animated objects re-upload their range each step.
+- Transparent faces (1,841) are sorted every frame by the correct view-space depth,
+  from the current vertices. This fixes the original transposed-matrix sort.
+- Also fixed: more than 8 lights (now capped), material IDs out of range (wrapped like
+  3ds Max), division by zero for degenerate triangles.
+- Context: OpenGL 3.3 core, forward-compatible, natively (macOS gives 4.1); OpenGL ES
+  3.0 / WebGL 2 in the browser. Removed `src/GLCompat.cpp` and the
+  `LEGACY_GL_EMULATION` flags.
+- **Verified:** a native screenshot matches the original fixed-function output (mean
+  difference 0.00/255, max 1/255). In the browser pane the web build runs at 61 FPS
+  with no console errors, and lighting now matches the native version.
+
+### Touch controls and inverted Y
+- `web/shell.html` detects touch automatically (`pointer: coarse`, or the first touch)
+  and switches to a full-viewport layout: floating joystick on the left half, look
+  drag on the right half, JUMP, INV Y and fullscreen (⛶, locks landscape) buttons, and
+  a small "turn sideways" banner in portrait.
+- The page drives the engine through exported functions (`gens3_touch_move`,
+  `gens3_touch_look`, `gens3_touch_jump`, `gens3_set_invert_y`,
+  `gens3_get_invert_y`). `CCamera` gained analog movement and a jump-held flag.
+- Inverted Y is one setting for mouse (F5) and touch (INV Y). The browser stores it in
+  `localStorage` and restores it on the next visit.
+- Fixed `setPointerCapture` throwing for some pointers, which had broken look drags.
+- **Verified** with mobile emulation (375×812 and 740×360): touch is detected, the
+  joystick moves the player, dragging turns the view, INV Y works and is remembered
+  after a reload.
+
+### Documentation
+- Updated every document for the new renderer, touch controls and inverted Y:
+  `README.md` (rendering, controls, touch controls), `architecture.md` (startup,
+  per-frame loop with fixed steps, rendering), `building.md` (WebGL 2, graphics API per
+  platform), `known-issues.md` (fixed items struck through, port-specific issues),
+  `porting-to-web.md` (status and how each option went), `level-format.md`, and
+  `CREDITS.md`.
+
+### License
+- The original source has no license file, only a GPL v2 notice ("version 2", not
+  "or later") in every source header. Added the official GPL v2 text from gnu.org as
+  `LICENSE` in the root, and linked it from `CREDITS.md` and `docs/README.md`.
+
 ## 2026-12-06
 
 ### Cleanup of the old build system

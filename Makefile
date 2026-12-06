@@ -37,7 +37,7 @@ $(NATIVE_DIR):
 WEB_DIR := build/web
 EMCXX   := em++
 WEB_FLAGS := -sUSE_SDL=2
-WEB_LINK  := -sUSE_SDL=2 -sLEGACY_GL_EMULATION=1 -sGL_UNSAFE_OPTS=0 \
+WEB_LINK  := -sUSE_SDL=2 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
              -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB \
              --preload-file maps --preload-file textures \
              --shell-file web/shell.html

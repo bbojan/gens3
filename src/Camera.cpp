@@ -46,12 +46,18 @@ static bool bNoCl, bInvm;
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
+void CCamera::SetInvertMouse(bool bInvert) { bInvertMouse = bInvert; }
+bool CCamera::IsInvertMouse() { return bInvertMouse; }
+
 CCamera::CCamera()
 {
 	m_vPosition	= CVector(0.0f, 0.0f, 0.0f);
 	m_vView		= CVector(0.0f, 1.0f, 0.5f);
 	m_vUpVector	= CVector(0.0f, 1.0f, 0.0f);
 	m_fRadius = Player_Sphere_Radius;
+	m_fAnalogForward = 0.0f;
+	m_fAnalogStrafe = 0.0f;
+	m_bJumpHeld = false;
 }
 
 CCamera::~CCamera()
@@ -368,8 +374,12 @@ void CCamera::CheckForMovement(const Uint8 * pKeys, float fFrameInterval)
 		StrafeCamera(speed);
 	}	
 
-	// Jumping Tweak (jump on SPACE or right mouse button)
-	if (pKeys[SDL_SCANCODE_SPACE] || (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON(3))) 
+	// Touch joystick (analog, same top speed as the keys)
+	if (m_fAnalogForward != 0.0f) MoveCamera(speed * m_fAnalogForward);
+	if (m_fAnalogStrafe != 0.0f) StrafeCamera(speed * m_fAnalogStrafe);
+
+	// Jumping Tweak (jump on SPACE, right mouse button or the touch jump button)
+	if (pKeys[SDL_SCANCODE_SPACE] || (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON(3)) || m_bJumpHeld) 
 	{
 		m_vPosition.y += 0.33f;
 		m_vView.y += 0.33f;
@@ -439,20 +449,16 @@ void CCamera::Update(int iRelX, int iRelY, const Uint8 * pKeys, float fFrameInte
 	//CalculateFrameRate();
 }
 
-// update the world camera position
-void CCamera::Look()
+// the world camera (view) matrix: the same matrix gluLookAt built in the original
+void CCamera::GetViewMatrix(float m[16]) const
 {
-	// same matrix as gluLookAt (GLU is not available in WebGL / Emscripten)
-	CVector f = Normalize(m_vView - m_vPosition);
+	CVector vPos = m_vPosition;
+	CVector f = Normalize(CVector(m_vView) - vPos);
 	CVector s = Normalize(Cross(f, m_vUpVector));
 	CVector u = Cross(s, f);
 
-	float m[16] = {
-		s.x, u.x, -f.x, 0.0f,
-		s.y, u.y, -f.y, 0.0f,
-		s.z, u.z, -f.z, 0.0f,
-		0.0f, 0.0f, 0.0f, 1.0f };
-
-	glMultMatrixf(m);
-	glTranslatef(-m_vPosition.x, -m_vPosition.y, -m_vPosition.z);
+	m[0] = s.x;  m[4] = s.y;  m[8]  = s.z;  m[12] = -Dot(s, vPos);
+	m[1] = u.x;  m[5] = u.y;  m[9]  = u.z;  m[13] = -Dot(u, vPos);
+	m[2] = -f.x; m[6] = -f.y; m[10] = -f.z; m[14] = Dot(f, vPos);
+	m[3] = 0.0f; m[7] = 0.0f; m[11] = 0.0f; m[15] = 1.0f;
 }

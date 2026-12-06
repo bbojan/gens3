@@ -35,7 +35,7 @@ has a radius of 2.5 units.
 | `*MATERIAL n {` | Starts material `n` |
 | `*MATERIAL_NAME` | Name (material or sub-material) |
 | `*MATERIAL_AMBIENT / _DIFFUSE / _SPECULAR` | RGB 0–1 |
-| `*MATERIAL_SHINE` | × 128 → `GL_SHININESS` |
+| `*MATERIAL_SHINE` | × 128 → shininess (specular exponent, 0–128) |
 | `*MATERIAL_SHINESTRENGTH` | Scales specular colour |
 | `*MATERIAL_TRANSPARENCY` | > 0.01 makes the material transparent; alpha = 1 − value |
 | `*MATERIAL_SELFILLUM` | Grey emission |
@@ -73,8 +73,8 @@ vertices still renders, using UV (0, 0).
 | `*LIGHT_ATTNEND` | Stored, unused |
 | `*LIGHT_SHADOWS Off/Mapped/Raytraced` | Stored, unused |
 
-Only the first 8 enabled lights can be used. More than 8 runs past the end of the
-`GL_Light[]` array (see [known issues](known-issues.md)).
+Only the first 8 enabled lights are used; the renderer ignores the rest. (The original
+ran past the end of its `GL_Light[]` array, see [known issues](known-issues.md).)
 
 Tags not in the table (cameras, helpers, `*NODE_TM` blocks, animation tracks, …) are
 skipped. Their braces are still counted while inside a known object.
@@ -87,8 +87,9 @@ skipped. Their braces are still counted while inside a known object.
   `textures/nofile.tga`. If that is also missing the engine exits.
 - A 32-bit TGA (with an alpha channel) makes every face using it **transparent**: those
   faces are drawn in the sorted, blended pass.
-- Textures are mipmapped with `gluBuild2DMipmaps`, so they don't need power-of-two
-  dimensions.
+- Textures are mipmapped (originally with `gluBuild2DMipmaps`, now with the engine's
+  own builder in `ImageGL.cpp`), and both rescale to power-of-two sizes first, so
+  textures don't need power-of-two dimensions.
 
 ## Animation by naming convention
 

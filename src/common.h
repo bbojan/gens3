@@ -30,11 +30,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+// OpenGL 3.3+ core (desktop) or OpenGL ES 3.0 (WebGL 2 in the browser)
+#if defined(__EMSCRIPTEN__)
+#include <GLES3/gl3.h>
+#elif defined(__APPLE__)
 #define GL_SILENCE_DEPRECATION
-#include <OpenGL/gl.h>
+#include <OpenGL/gl3.h>
 #else
+#define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
+#include <GL/glext.h>
 #endif
 
 #include <SDL.h>

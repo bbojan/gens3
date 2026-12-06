@@ -22,7 +22,6 @@
 #include "App.h"
 #include "LoaderASE.h"
 #include "3DMath.h"
-#include "Lighting.h"
 #include "ImageGL.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -108,6 +107,9 @@ bool CApp::OnInit()
 	WriteToLog("\nCopyright 2011, Dimitar Vangelovski\n");
 	WriteToLog("\nInitializing engine...\n");
 
+	// touch is handled by the page's own controls; don't turn touches into mouse clicks
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+
 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0)
 	{
 		WriteToLog("SDL failed to initialize!!\n");
@@ -173,6 +175,54 @@ bool CApp::OnInit()
 	return true;
 }
 
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// Touch controls. The web page (web/shell.html) detects touch devices, draws a move
+// joystick, a look area and a jump button, and calls these functions.
+
+static float Clamp1(float f) { return f < -1.0f ? -1.0f : (f > 1.0f ? 1.0f : f); }
+
+void CApp::OnTouchMove(float fForward, float fStrafe)
+{
+	m_Camera.SetAnalogMove(Clamp1(fForward), Clamp1(fStrafe));
+}
+
+void CApp::OnTouchLook(int iDeltaX, int iDeltaY)
+{
+	m_iMouseRelX += iDeltaX;	// handled exactly like relative mouse motion
+	m_iMouseRelY += iDeltaY;
+}
+
+void CApp::OnTouchJump(bool bHeld)
+{
+	m_Camera.SetJumpHeld(bHeld);
+}
+
+#ifdef __EMSCRIPTEN__
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void gens3_touch_move(float fForward, float fStrafe)
+{
+	if (CApp::GetInstance()) CApp::GetInstance()->OnTouchMove(fForward, fStrafe);
+}
+EMSCRIPTEN_KEEPALIVE void gens3_touch_look(int iDeltaX, int iDeltaY)
+{
+	if (CApp::GetInstance()) CApp::GetInstance()->OnTouchLook(iDeltaX, iDeltaY);
+}
+EMSCRIPTEN_KEEPALIVE void gens3_touch_jump(int iHeld)
+{
+	if (CApp::GetInstance()) CApp::GetInstance()->OnTouchJump(iHeld != 0);
+}
+// invert vertical look (same setting as F5), for the page's touch button / saved preference
+EMSCRIPTEN_KEEPALIVE void gens3_set_invert_y(int iInvert)
+{
+	CCamera::SetInvertMouse(iInvert != 0);
+}
+EMSCRIPTEN_KEEPALIVE int gens3_get_invert_y()
+{
+	return CCamera::IsInvertMouse() ? 1 : 0;
+}
+}
+#endif
+
 void CApp::ToggleFullScreen()
 {
 	bFullScreen = !bFullScreen;
@@ -233,6 +283,11 @@ void CApp::OnEvent(SDL_Event* pEvent)
 				case SDLK_F12:		// toggle fullscreen mode
 					ToggleFullScreen();
 					break;
+
+				case SDLK_F6:		// toggle per-vertex (original) / per-pixel lighting
+					m_DrawGL.TogglePerPixelLighting();
+					WriteToLog(m_DrawGL.IsPerPixelLighting() ? "Lighting: per-pixel\n" : "Lighting: per-vertex (original)\n");
+					break;
 			}
 			break;
 		}
@@ -255,11 +310,7 @@ void CApp::ReshapeGL(int width, int height)
 		0.0f, 0.0f, (zFar + zNear) / (zNear - zFar), -1.0f,
 		0.0f, 0.0f, (2.0f * zFar * zNear) / (zNear - zFar), 0.0f };
 
-	glMatrixMode(GL_PROJECTION);
-	glLoadMatrixf(m);
-
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
+	for (int i = 0; i < 16; i++) m_fProjection[i] = m[i];
 }
 
 // Create the OpenGL window
@@ -271,6 +322,19 @@ bool CApp::CreateWindowGL(int width, int height)
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, zBufDepth);
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, StencilBufDepth);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+
+	// the renderer uses shaders: OpenGL ES 3.0 (WebGL 2) in the browser,
+	// OpenGL 3.3+ core profile on the desktop (macOS gives 4.1)
+#ifdef __EMSCRIPTEN__
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#else
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+#endif
 
 	Uint32 uFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
 	if (bFullScreen) uFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -290,6 +354,12 @@ bool CApp::CreateWindowGL(int width, int height)
 		WriteToLog(SDL_GetError());
 		return false;
 	}
+
+	WriteToLog("OpenGL: ");
+	WriteToLog((const char *)glGetString(GL_VERSION));
+	WriteToLog(" / ");
+	WriteToLog((const char *)glGetString(GL_RENDERER));
+	WriteToLog("\n");
 
 #ifndef __EMSCRIPTEN__
 	SDL_GL_SetSwapInterval(1);	// vsync (the browser always syncs to the display)
@@ -342,13 +412,11 @@ void CApp::OnSimulate(float fTimeStep)
 void CApp::OnRender()
 {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glLoadIdentity();
 
-	// update world camera (player) position and direction
-	m_Camera.Look();
-
-	// Update the position coordinates of all the lights
-	UpdateLights(m_pScene);
+	// world camera (player) position and direction; the lights are read from the scene
+	float view[16];
+	m_Camera.GetViewMatrix(view);
+	m_DrawGL.SetView(m_fProjection, view, m_Camera.GetPositionVector());
 
 	//////////////////////////////////////////////////////////////////////////////////////////////
 	// Draw all non transparent polygons first

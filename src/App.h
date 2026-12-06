@@ -39,6 +39,12 @@ public:
         void OnCleanup();
 
 static  void WriteToLog(const char * pString);
+static  CApp * GetInstance() { return s_pInstance; }
+
+        // touch controls (called from the web page)
+        void OnTouchMove(float fForward, float fStrafe);
+        void OnTouchLook(int iDeltaX, int iDeltaY);
+        void OnTouchJump(bool bHeld);
 
 private:
 	void CalculateFrameRate();
@@ -64,6 +70,7 @@ private:
 	int             m_iMouseRelX;	// mouse motion accumulated since the last frame
 	int             m_iMouseRelY;
 
+	float           m_fProjection[16];
 	float 	        m_fFrameInterval;
 	float           m_fAccumulator;	// time not yet consumed by fixed simulation steps
 	Uint32          m_uLastTicks;

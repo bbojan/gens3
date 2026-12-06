@@ -11,9 +11,9 @@ flowchart TD
     App -->|startup| Loader[CLoaderASE]
     Loader -->|builds| Scene[CScene]
     App -->|startup| Image[CImageGL<br/>TGA → GL textures]
-    App --> Draw[CDrawGL<br/>renderer]
+    App --> Draw[CDrawGL<br/>shader renderer]
     App --> Cam[CCamera<br/>input, movement, collision]
-    Draw --> Light[Lighting.cpp<br/>materials + GL lights]
+    Draw --> Light[Lighting.cpp<br/>material + light parameters]
     Draw --> Anim[CAnimObject]
     Cam --> Math[3DMath<br/>vectors, collision helpers]
     Anim --> Math
@@ -24,20 +24,20 @@ flowchart TD
 
 | File(s) | Role |
 |---|---|
-| `App.h/.cpp` | Entry point, SDL init, window creation, main loop, frame timing, log file, F12 fullscreen |
+| `App.h/.cpp` | Entry point, SDL init, window and GL context, main loop, fixed-step timing, projection matrix, log file, F6/F12 keys, touch entry points for the web page |
 | `LoaderASE.h/.cpp` | Line-by-line ASE parser that builds a `CScene` |
 | `Scene.h/.cpp` | Owns the lists of materials, geometry objects, lights and animation objects |
 | `Material`, `SubMaterial`, `MapDiffuse` | Material colours, shininess, transparency, self-illumination; one diffuse texture each; multi/sub-object materials |
 | `GeomObject`, `Mesh`, `MeshFace`, `MeshFaceNormal`, `MeshVertexNormal`, `MeshTVertList`, `MeshTFaceList`, `MeshTface`, `TextureUVW`, `Vertex` | Mesh data: vertices, triangle indices, texture vertices/faces, normals |
 | `LightObject`, `ColorRGB` | Omni light position, colour, intensity |
 | `AnimObject` | Rotation/translation animation for one mesh or light |
-| `ImageGL.h/.cpp` | TGA loader and OpenGL texture creation (mipmapped through GLU) |
-| `DrawGL.h/.cpp` | Rendering of opaque and transparent triangles, applying animations |
-| `Lighting.h/.cpp` | `glMaterial*` setup per material, `glLight*` setup and per-frame positioning, face normal calculation |
-| `Camera.h/.cpp` | Mouse look, WASD movement, jump, no-clip, collision and gravity |
+| `ImageGL.h/.cpp` | TGA loader and OpenGL texture creation (own mipmap builder) |
+| `DrawGL.h/.cpp` | Shader renderer: builds the vertex buffers, draws opaque and sorted transparent triangles, applies animations |
+| `Lighting.h/.cpp` | Turns ASE materials and lights into shader parameters, face normal calculation |
+| `Camera.h/.cpp` | Mouse and touch look, WASD and joystick movement, jump, no-clip, inverted Y, collision and gravity, view matrix |
 | `3DMath.h/.cpp` | `CVector`, dot/cross/normalize, sphere-plane classification, point-in-triangle, edge collision, 4×4 matrices |
 | `Triangle.h/.cpp` | Unused helper type |
-| `common.h` | Shared system/GL/SDL includes; MSVC `#pragma comment(lib, …)` |
+| `common.h` | Shared system/GL/SDL includes per platform; MSVC `#pragma comment(lib, …)` |
 
 ## Data model
 
@@ -68,64 +68,85 @@ per-triangle loops.
 ## Startup (`CApp::OnInit`)
 
 1. Open `gens3.log`.
-2. `SDL_Init(SDL_INIT_EVERYTHING)`. Query fullscreen modes. If the largest mode is
-   smaller than 640×480, use it instead.
-3. `CreateWindowGL`: request RGB 5-5-5, 16-bit depth, double buffering. Call
-   `SDL_SetVideoMode(..., SDL_HWSURFACE | SDL_OPENGLBLIT)`, then set up the viewport
-   and projection with `gluPerspective`.
+2. `SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER)`.
+3. `CreateWindowGL`: request RGB 8-8-8, a depth buffer and double buffering, and an
+   OpenGL 3.3 core context (OpenGL ES 3.0 in the browser). Create the window and
+   context, log the GL version, and build the projection matrix (equal to
+   `gluPerspective`). The original requested RGB 5-5-5 and 16-bit depth through
+   `SDL_SetVideoMode`.
 4. `CLoaderASE` parses `maps/map00.ase` into a `CScene`.
 5. `CImageGL::LoadGLTextures` loads `textures/nofile.tga` as texture 0. It then loads
    every distinct `*BITMAP` from `textures/` and marks a material transparent if its
    TGA has an alpha channel or its `*MATERIAL_TRANSPARENCY` is greater than 0.01.
-6. `CDrawGL::InitializeGL` sets GL state (depth test, back-face culling, texturing),
-   collects every transparent triangle into `m_TrData`, creates up to eight GL lights
-   and enables lighting.
-7. Place the camera at (10, 0, 10), hide the cursor.
+6. `CDrawGL::InitializeGL` compiles the shaders, sets GL state (depth test, back-face
+   culling), builds one vertex buffer for all opaque triangles grouped by object and
+   material, and collects every transparent triangle into a list.
+7. Place the camera at (10, 0, 10). Natively the mouse is captured at once; in the
+   browser it is captured when the player clicks.
 
-## Per frame (`CApp::OnExecute` → `OnRender`)
+## Per frame (`CApp::OnFrame`)
+
+The original ran everything once per frame and busy-waited until 30 ms had passed. The
+port separates simulation from rendering. Natively `OnFrame` runs in a `while` loop; in
+the browser `emscripten_set_main_loop` calls it once per display frame.
 
 ```
-poll SDL events  (Esc / F12 / window resize)
-CalculateFrameRate()        frame interval, FPS in the window title
-glClear, glLoadIdentity
-CCamera::Update             strafe vector, mouse look (warp to centre), keyboard movement
-CDrawGL::AnimateObjects     rewrite vertex lists of animated meshes / light positions
-CCamera::CheckCameraCollision   sphere against every triangle in the scene, then gravity
-CCamera::Look               gluLookAt
-UpdateLights                glLightfv(GL_POSITION) for each enabled light
-DrawNonTransparentSurfaces
-DrawTransparentSurfaces     view-space depth sort (quicksort), blended, depth writes off
-SDL_GL_SwapBuffers
-busy-wait until 30 ms have passed since the frame started (about 33 FPS cap)
+OnEvent                     SDL events: keys (Esc, F6, F12), mouse motion, clicks, resize
+mouse look                  every frame, from the summed relative mouse and touch motion
+OnSimulate × n              fixed 30 ms steps (catches up at most 0.25 s after a stall):
+    CCamera::Update             keyboard and joystick movement, jump, no-clip
+    CDrawGL::AnimateObjects     rewrite vertex lists of animated meshes / light positions
+    CCamera::CheckCameraCollision   sphere against every triangle in the scene, then gravity
+OnRender
+    CCamera::GetViewMatrix      equal to gluLookAt
+    CDrawGL::SetView            projection, view, camera position
+    DrawNonTransparentSurfaces
+    DrawTransparentSurfaces     view-space depth sort, blended, depth writes off
+SDL_GL_SwapWindow
 ```
+
+The original `OnExecute` loop is described in the first git commit.
 
 ### Rendering
 
-- Rendering is immediate mode: one `glBegin(GL_TRIANGLES)` block, which is closed and
-  reopened whenever the bound texture changes. It sends `glNormal3f` /
-  `glTexCoord2f` / `glVertex3f` for each vertex.
-- Normals are **recalculated every frame** from the triangle's own vertices, so all
-  shading is flat per face. The normals and smoothing groups in the ASE file are
-  ignored.
-- Materials map to fixed-function lighting. Ambient, diffuse and specular come from the
+The original renderer used fixed-function OpenGL in immediate mode: one
+`glBegin(GL_TRIANGLES)` block, reopened whenever the texture changed, with
+`glMaterial*` and `glLight*` for lighting. The port replaces it with vertex buffers and
+one shader pair that computes the same result. A native screenshot from the new
+renderer differs from the old one by 0.00/255 on average (at most 1/255).
+
+- **Vertex data:** position, normal and UV (8 floats per vertex). All opaque
+  triangles go into one vertex buffer, grouped by object and material, and each group
+  is one `glDrawArrays` call. Animated objects re-upload their range with
+  `glBufferSubData` after each simulation step.
+- **Normals** are calculated from each triangle's own vertices, so all shading is flat
+  per face, as in the original. The normals and smoothing groups in the ASE file are
+  ignored. Degenerate triangles get a zero normal instead of a division by zero.
+- **Lighting** is the fixed-function formula: emission + Σ attenuation × (ambient +
+  diffuse + specular) over the lights, with a local viewer, clamped, then multiplied by
+  the texture (`GL_MODULATE`). By default it runs per vertex (Gouraud), like the
+  original; F6 switches to per-pixel lighting.
+- Material and light values are converted as before: Ambient, diffuse and specular come from the
   ASE colours. Specular is multiplied by `SHINESTRENGTH × 100` (×1 for transparent
   materials), shininess is `SHINE × 128`, and `SELFILLUM` becomes emission. A material
   with transparency uses `1 − TRANSPARENCY` as its diffuse alpha.
 - Objects with no material (`MATERIAL_REF` −1) use texture 0 and a fixed grey material.
-- Transparent triangles get a representative point when the level loads. Every frame
-  that point is transformed by the current modelview matrix and the triangles are
-  sorted back to front. They are drawn with two-sided lighting, culling off and depth
-  writes off. The point is computed from the vertices at load time, so animated
-  transparent objects sort by their original position.
-- Lights: every light with `LIGHT_USELIGHT 1` becomes a positional GL light (to a
-  maximum of 8). Ambient is 10% of the light colour, diffuse and specular equal the
+- **Transparent triangles** are sorted every frame, back to front, by the view-space
+  depth of their centre, computed from the current (animated) vertices. They are then
+  rebuilt into a buffer in that order and drawn in runs per material, with two-sided
+  lighting, culling off, blending on and depth writes off. The original sorted with a
+  transposed matrix, ignored the camera position and used load-time positions (see
+  [known issues](known-issues.md)).
+- Face material IDs wrap modulo the number of sub-materials, as in 3ds Max.
+- Lights: every light with `LIGHT_USELIGHT 1` becomes a point light in the shader (to a
+  maximum of 8; extra lights are ignored). Ambient is 10% of the light colour, diffuse and specular equal the
   colour, attenuation is constant 1 + quadratic `1 / LIGHT_INTENS`. Global ambient is
   black.
 
 ### Collision and movement (`CCamera`)
 
 - The player is a sphere of radius 2.5 at the camera position.
-- **Brute force:** every frame, every triangle in the scene is tested. The sphere is
+- **Brute force:** every simulation step, every triangle in the scene is tested. The sphere is
   classified against the triangle's plane. If it intersects, the engine checks whether
   the projected centre lies inside the triangle (angle-sum test) and pushes the sphere
   out along the normal. Otherwise it tests the edges (`EdgeSphereCollision`) and pushes
@@ -135,18 +156,24 @@ busy-wait until 30 ms have passed since the frame started (about 33 FPS cap)
   the air, a timer grows each frame and the fall speed is `9.81 × timer`.
 - Forward movement uses `up × strafe`, so the player walks horizontally wherever they
   look. In no-clip mode the player moves along the view direction instead.
-- Jumping adds 0.33 units of height per frame while the key is held, so there is no
+- Jumping adds 0.33 units of height per step while the key is held, so there is no
   impulse or jump limit.
+- On touch screens the joystick gives analog forward and strafe values
+  (`SetAnalogMove`) that are added to the keyboard movement, and the JUMP button acts
+  like Space (`SetJumpHeld`). Look drags add to the same relative motion as the mouse.
+- Inverted Y (F5 or the INV Y button) is one setting, `CCamera::SetInvertMouse`, so it
+  applies to both mouse and touch.
 
 ### Animation (`CAnimObject::Animate`)
 
-Each animated object keeps a copy of its **original** vertices. Every frame:
+Each animated object keeps a copy of its **original** vertices. Every simulation step:
 
 1. The accumulated angles `cax, cay, caz` grow by `ax, ay, az` degrees.
 2. Each original vertex is rotated around the rotation centre (`Rx · Ry · Rz`).
 3. A translation offset `(tx, ty, tz) × range × sin(phase)` is added, and the phase
    grows by `speed` degrees.
 
-The result replaces the mesh's vertex list (or, for a light, its position). The step
-is applied once per frame rather than scaled by time, so animation speed depends on
-the frame rate. The 30 ms frame cap keeps it roughly steady.
+The result replaces the mesh's vertex list (or, for a light, its position). The
+original applied the step once per frame and relied on its 30 ms frame cap. The port
+applies it once per fixed 30 ms simulation step, so the speed matches the original at
+any display refresh rate.

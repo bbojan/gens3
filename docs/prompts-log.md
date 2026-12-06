@@ -23,3 +23,11 @@ The user's requests to Claude in this project, word for word, oldest first.
 | 17 | 2026-12-06 | commit |
 | 18 | 2026-12-06 | gitignore whats not needed |
 | 19 | 2026-12-06 | commit |
+| 20 | 2026-12-07 | step 2 |
+| 21 | 2026-12-07 | whats the plan here |
+| 22 | 2026-12-07 | we should do something to work with touch controls also on phone |
+| 23 | 2026-12-07 | autodetect |
+| 24 | 2026-12-07 | do i have invert y support option with mouse and touch ? |
+| 25 | 2026-12-07 | give me commands to upload to github |
+| 26 | 2026-12-07 | update all documents |
+| 27 | 2026-12-07 | add the same licenses as original source in root folder |

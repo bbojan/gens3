@@ -53,7 +53,15 @@ public:
 	void		CheckForMovement(const Uint8 * pKeys, float fFrameInterval);
 	void		CheckCameraCollision(CScene * pScene, float fFrameInterval);
 	void		Update(int iRelX, int iRelY, const Uint8 * pKeys, float fFrameInterval);
-	void		Look();
+	void		GetViewMatrix(float m[16]) const;
+
+	// analog input from touch controls: forward/back and strafe in [-1, 1], jump held
+	void		SetAnalogMove(float fForward, float fStrafe) { m_fAnalogForward = fForward; m_fAnalogStrafe = fStrafe; }
+	void		SetJumpHeld(bool bHeld) { m_bJumpHeld = bHeld; }
+
+	// inverted vertical look (F5); applies to mouse and touch look
+static	void		SetInvertMouse(bool bInvert);
+static	bool		IsInvertMouse();
 
 private:
 	CVector		m_vPosition;
@@ -61,4 +69,8 @@ private:
 	CVector		m_vUpVector;
 	CVector		m_vStrafe;
 	float		m_fRadius;		// The camera collision radius
+
+	float		m_fAnalogForward;	// touch joystick
+	float		m_fAnalogStrafe;
+	bool		m_bJumpHeld;		// touch jump button
 };

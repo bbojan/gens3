@@ -16,8 +16,21 @@ make run-web    # build, then serve at http://localhost:8080
 
 The web build must be served over HTTP. Opening `index.html` directly from disk
 doesn't work, because the browser blocks the `.wasm`/`.data` fetches. The web build
-uses Emscripten's `LEGACY_GL_EMULATION`, which turns the fixed-function OpenGL calls into
-WebGL 1. The page template is `web/shell.html`.
+needs **WebGL 2** (`-sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2`), which every current
+desktop and mobile browser has. The page template is `web/shell.html`: it holds the
+"click to play" overlay, the touch controls and the credits.
+
+Graphics API per platform:
+
+| Platform | Context | Headers |
+|---|---|---|
+| Browser | WebGL 2 / OpenGL ES 3.0, shaders `#version 300 es` | `<GLES3/gl3.h>` |
+| macOS | OpenGL 3.3 core, forward-compatible (macOS gives 4.1), shaders `#version 330 core` | `<OpenGL/gl3.h>` |
+| Linux | OpenGL 3.3 core | `<GL/gl.h>` + `<GL/glext.h>` with `GL_GLEXT_PROTOTYPES` (Mesa exports the functions) |
+| Windows | Not set up | Would need a GL function loader such as glad, and an MSVC or MinGW build |
+
+The renderer logs the GL version and the renderer name to `gens3.log` (and the browser
+console).
 
 Changes made for the port:
 
@@ -28,8 +41,10 @@ Changes made for the port:
 | Timing | The 30 ms busy-wait is replaced by a **fixed 30 ms simulation step** (movement, gravity, animation, collision). Mouse look and rendering run every frame. The game plays at the original speed on any display |
 | Mouse | Cursor warping is replaced by SDL2 relative mouse mode (pointer lock in the browser; click to capture) |
 | Keys | `SDL_GetKeyState` + `SDLK_*` → `SDL_GetKeyboardState` + `SDL_SCANCODE_*`. Esc quits natively and releases the mouse in the browser. F12 toggles desktop fullscreen |
-| GLU | `gluPerspective` / `gluLookAt` → equivalent matrices (`glLoadMatrixf` / `glMultMatrixf`). `gluBuild2DMipmaps` → own power-of-two rescale + box-filter mipmaps (`ImageGL.cpp`) |
-| Headers | `<SDL/SDL.h>` → `<SDL.h>`. `<OpenGL/gl.h>` on macOS |
+| GLU | `gluPerspective` / `gluLookAt` → equivalent matrices (`App.cpp`, `CCamera::GetViewMatrix`). `gluBuild2DMipmaps` → own power-of-two rescale + box-filter mipmaps (`ImageGL.cpp`) |
+| Renderer | Fixed-function immediate mode → vertex buffers and one shader pair that reproduces the original lighting (`DrawGL.cpp`, `Lighting.cpp`). `GLCompat.cpp`, the stand-ins for Emscripten's GL emulation, was removed |
+| Touch | `web/shell.html` drives exported functions (`gens3_touch_move`, `gens3_touch_look`, `gens3_touch_jump`, `gens3_set_invert_y`, `gens3_get_invert_y`) |
+| Headers | `<SDL/SDL.h>` → `<SDL.h>`. GL headers as in the table above |
 | Debug | `GENS3_SCREENSHOT=out.ppm ./build/native/gens3` renders for 2 s without grabbing the mouse, saves the frame and quits |
 
 ## Original build (SDL 1.2)
