@@ -52,6 +52,7 @@ in [prompts-log.md](prompts-log.md).
   7.0.1 (emsdk, cached), runs `make web` and deploys the four web files to GitHub
   Pages at <https://bbojan.github.io/gens3/>. Set the repository's Pages source to
   GitHub Actions.
+- Set the repository's website (About box) to <https://bbojan.github.io/gens3/>.
 
 ### License
 - The original source has no license file, only a GPL v2 notice ("version 2", not

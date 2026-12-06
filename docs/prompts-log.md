@@ -32,3 +32,4 @@ The user's requests to Claude in this project, word for word, oldest first.
 | 26 | 2026-12-07 | update all documents |
 | 27 | 2026-12-07 | add the same licenses as original source in root folder |
 | 28 | 2026-12-07 | set up github pages for the web build |
+| 29 | 2026-12-07 | add the live link to the github repo description |
