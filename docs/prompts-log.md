@@ -22,3 +22,4 @@ The user's requests to Claude in this project, word for word, oldest first.
 | 16 | 2026-12-06 | Yes, remove them |
 | 17 | 2026-12-06 | commit |
 | 18 | 2026-12-06 | gitignore whats not needed |
+| 19 | 2026-12-06 | commit |
