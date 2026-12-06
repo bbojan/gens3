@@ -18,7 +18,6 @@
  * 02110-1301, USA
  * **********************************************************/
 
-
 #pragma once
 
 #include "common.h"
@@ -34,6 +33,8 @@ public:
         int OnExecute();
         bool OnInit();
         void OnEvent(SDL_Event* pEvent);
+        void OnFrame();
+        void OnSimulate(float fTimeStep);
         void OnRender();
         void OnCleanup();
 
@@ -41,9 +42,13 @@ static  void WriteToLog(const char * pString);
 
 private:
 	void CalculateFrameRate();
+
 	// OpenGL specific functions
 	void ReshapeGL(int width, int height);
 	bool CreateWindowGL(int width, int height);
+	void ToggleFullScreen();
+
+static  void MainLoopCallback();
 
 private:
 	CScene *	m_pScene;
@@ -51,10 +56,19 @@ private:
 	CCamera		m_Camera;
 
 	bool	        m_bRunning;
-    SDL_Surface *	m_pSurfDisplay;
-	SDL_Rect ** 	m_ppDisplayModes;
-	Uint8 *	        m_pKeys;
+
+	SDL_Window *	m_pWindow;
+	SDL_GLContext	m_glContext;
+
+	const Uint8 *	m_pKeys;
+	int             m_iMouseRelX;	// mouse motion accumulated since the last frame
+	int             m_iMouseRelY;
+
 	float 	        m_fFrameInterval;
+	float           m_fAccumulator;	// time not yet consumed by fixed simulation steps
+	Uint32          m_uLastTicks;
+	Uint32          m_uStartTicks;
 
 static  FILE *      m_logFile;
+static  CApp *      s_pInstance;
 };

@@ -46,13 +46,13 @@ public:
 	float		GetCameraRadius() const { return m_fRadius; }
 
 	void		RotateView(float fAngle, float X, float Y, float Z);
-	void		MouseLook(SDL_Surface * pSurface);
+	void		MouseLook(int iRelX, int iRelY);
 	void		RotateAroundPoint(CVector vCenter, float X, float Y, float Z);
 	void		StrafeCamera(float fSpeed);
 	void		MoveCamera(float fSpeed);
-	void		CheckForMovement(Uint8 * pKeys, float fFrameInterval);
+	void		CheckForMovement(const Uint8 * pKeys, float fFrameInterval);
 	void		CheckCameraCollision(CScene * pScene, float fFrameInterval);
-	void		Update(SDL_Surface * pSurface, Uint8 * pKeys, float fFrameInterval);
+	void		Update(int iRelX, int iRelY, const Uint8 * pKeys, float fFrameInterval);
 	void		Look();
 
 private:

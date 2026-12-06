@@ -67,8 +67,10 @@ bool CDrawGL::InitializeGL(CScene * pScene)
 	glDepthMask(GL_TRUE);
 	glEnable(GL_CULL_FACE);						// Remove Back Face
 	glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
+#ifndef __EMSCRIPTEN__	// these hint targets don't exist in WebGL
 	glHint(GL_POLYGON_SMOOTH_HINT, GL_NICEST);
 	glHint(GL_FOG_HINT, GL_NICEST);
+#endif
 
 	// Setup fog
 	//GLfloat fogColor[4] = {0.0, 0.25, 0.25, 1.0};

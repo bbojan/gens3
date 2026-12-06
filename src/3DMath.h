@@ -32,7 +32,7 @@
 #ifdef _WIN32
 #define __isnan__	_isnan
 #else
-#define __isnan__	isnan
+#define __isnan__	std::isnan
 #endif
 
 const float		MaxSteepness = 60.0f;   // Max steepness the player can climb in degrees

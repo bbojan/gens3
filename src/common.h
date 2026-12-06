@@ -30,20 +30,29 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+#define GL_SILENCE_DEPRECATION
+#include <OpenGL/gl.h>
+#else
 #include <GL/gl.h>
-#include <GL/glu.h>
+#endif
 
-#include <SDL/SDL.h>
+#include <SDL.h>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include <iostream>
 #include <math.h>
+#include <cmath>
+#include <string>
 #include <float.h>
 
-// for windows environment link with the OpenGL, GLU and SDL libraries
+// for windows environment link with the OpenGL and SDL2 libraries
 // for other environments these are linked in the Makefile
 #ifdef _WIN32
 #pragma comment( lib, "OpenGL32.lib" )
-#pragma comment( lib, "GLu32.lib" )
-#pragma comment( lib, "SDLmain.lib" )
-#pragma comment( lib, "SDL.lib" )
+#pragma comment( lib, "SDL2main.lib" )
+#pragma comment( lib, "SDL2.lib" )
 #endif

@@ -42,144 +42,197 @@ const char  	zBufDepth       = 24;
 const char  	StencilBufDepth	= 0;
 bool	        bFullScreen     = false;
 
+// The original engine ran its game logic once per frame and capped the frame rate
+// at ~33 FPS with a 30 ms busy-wait. Movement, gravity and animations were tuned for that,
+// so the simulation now runs in fixed 30 ms steps, independent of the display refresh rate.
+const float     SimTimeStep     = 0.030f;
+const float     MaxFrameTime    = 0.25f;	// don't try to catch up more than this after a stall
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 FILE * CApp::m_logFile = NULL;
+CApp * CApp::s_pInstance = NULL;
+
+#ifndef __EMSCRIPTEN__
+// Debug aid: GENS3_SCREENSHOT=<file.ppm> renders ~2 s without grabbing the mouse,
+// saves the last frame as a PPM image and quits (used to check rendering headlessly).
+static const char * g_pScreenshotFile = NULL;
+
+static void SaveScreenshotPPM(const char * pFile, int w, int h)
+{
+	unsigned char * pPixels = new unsigned char[w * h * 3];
+	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pPixels);
+	FILE * f = fopen(pFile, "wb");
+	if (f)
+	{
+		fprintf(f, "P6\n%d %d\n255\n", w, h);
+		for (int y = h - 1; y >= 0; y--) fwrite(&pPixels[y * w * 3], 1, w * 3, f);
+		fclose(f);
+	}
+	delete[] pPixels;
+}
+#endif
 
 CApp::CApp()
 {
-    m_pSurfDisplay = NULL;
+	m_pScene = NULL;
 	m_bRunning = true;
+	m_pWindow = NULL;
+	m_glContext = NULL;
 	m_pKeys = NULL;
+	m_iMouseRelX = 0;
+	m_iMouseRelY = 0;
 	m_fFrameInterval = 0.0f;
+	m_fAccumulator = 0.0f;
+	m_uLastTicks = 0;
+	m_uStartTicks = 0;
 }
 
 void CApp::WriteToLog(const char * pString)
 {
-    if (m_logFile != NULL)
-    {
-        fprintf(m_logFile, "%s", pString);
-        fflush(m_logFile);
-    }
+	if (m_logFile != NULL)
+	{
+		fprintf(m_logFile, "%s", pString);
+		fflush(m_logFile);
+	}
+
+	// also echo to stdout (the browser console in the web build)
+	fprintf(stdout, "%s", pString);
+	fflush(stdout);
 }
 
 bool CApp::OnInit()
 {
-    //WriteToLog(" ***** Gens3 3D Engine v0.5 beta ***** \n");
-    WriteToLog(appTitle);
-    WriteToLog("\nCopyright 2011, Dimitar Vangelovski\n");
-    WriteToLog("\nInitializing engine...\n");
+	WriteToLog(appTitle);
+	WriteToLog("\nCopyright 2011, Dimitar Vangelovski\n");
+	WriteToLog("\nInitializing engine...\n");
 
-	if (SDL_Init(SDL_INIT_EVERYTHING) < 0)
+	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0)
 	{
-        WriteToLog("SDL failed to initialize!!\n");
+		WriteToLog("SDL failed to initialize!!\n");
+		WriteToLog(SDL_GetError());
 		return false;
 	}
 
-	// detect what display modes are supported for fullscreen hardware rendering - the first mode is the largest resolution supported
-	m_ppDisplayModes = SDL_ListModes(NULL, SDL_FULLSCREEN | SDL_HWSURFACE);
+	if (!CreateWindowGL(Xres, Yres))
+	{
+		WriteToLog("Failed to create OpenGL window!!\n");
+		return false;
+	}
 
-    if (m_ppDisplayModes[0]->w < Xres || m_ppDisplayModes[0]->h < Yres) // if the max res is smaller than the default, use that res
-    {
-        if (!CreateWindowGL(m_ppDisplayModes[0]->w, m_ppDisplayModes[0]->h))
-        {
-            WriteToLog("Failed to create OpenGL window!!\n");
-            return false;
-        }
-
-        Xres = m_ppDisplayModes[0]->w;
-        Yres = m_ppDisplayModes[0]->h;
-    }
-    else
-    {
-        if (!CreateWindowGL(Xres, Yres))
-        {
-            WriteToLog("Failed to create OpenGL window!!\n");
-            return false;
-        }
-    }
-
-    WriteToLog("Loading 3D world...\n");
+	WriteToLog("Loading 3D world...\n");
 
 	// Load the 3D world data
 	CLoaderASE loader;
 	loader.OpenFile(pWorldFile);
 	loader.ParseFile();
 	loader.CloseFile();
-
 	m_pScene = loader.GetScene();
 
-    WriteToLog("Loading textures...\n");
+	WriteToLog("Loading textures...\n");
 
 	// Load all the textures used in the world
 	CImageGL theImage;
 	if (!theImage.LoadGLTextures(m_pScene))
 	{
-        WriteToLog("Failed to load textures!!\n");
+		WriteToLog("Failed to load textures!!\n");
 		return false;
 	}
 
-    WriteToLog("Initializing OpenGL...\n");
+	WriteToLog("Initializing OpenGL...\n");
 
 	// Initialize OpenGL
 	if (!m_DrawGL.InitializeGL(m_pScene))
 	{
-        WriteToLog("Failed to initialize OpenGL!!\n");
+		WriteToLog("Failed to initialize OpenGL!!\n");
 		return false;
 	}
 
-    WriteToLog("Final setup...\n");
+	WriteToLog("Final setup...\n");
+
+	m_pKeys = SDL_GetKeyboardState(NULL);
 
 	m_Camera.SetPositionVector(10.0f, 0.0f, 10.0f);
 	m_Camera.SetViewVector(0.0f, 0.0f, 10.0f);
 	m_Camera.SetUpVector(0, 1, 0);
-	m_Camera.Update(m_pSurfDisplay, m_pKeys, m_fFrameInterval);
+	m_Camera.Update(0, 0, NULL, 0.0f);
 
-	SDL_WM_SetCaption(appTitle, NULL);
+	SDL_SetWindowTitle(m_pWindow, appTitle);
 
-	// disable the mouse cursor
-	SDL_ShowCursor(SDL_DISABLE);
+	// capture the mouse for mouse-look (in the browser this asks for pointer lock on the next click)
+#ifndef __EMSCRIPTEN__
+	g_pScreenshotFile = getenv("GENS3_SCREENSHOT");
+	if (!g_pScreenshotFile)
+#endif
+	SDL_SetRelativeMouseMode(SDL_TRUE);
+
+	m_uLastTicks = SDL_GetTicks();
+	m_uStartTicks = m_uLastTicks;
 
 	return true;
+}
+
+void CApp::ToggleFullScreen()
+{
+	bFullScreen = !bFullScreen;
+	SDL_SetWindowFullscreen(m_pWindow, bFullScreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
 
 void CApp::OnEvent(SDL_Event* pEvent)
 {
 	switch (pEvent->type)
 	{
-        case SDL_QUIT:
+		case SDL_QUIT:
 		{
 			m_bRunning = false;
 			break;
 		}
-        case SDL_VIDEORESIZE:
+
+		case SDL_WINDOWEVENT:
 		{
-			ReshapeGL(pEvent->resize.w, pEvent->resize.h);
+			if (pEvent->window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
+			{
+				int w, h;
+				SDL_GL_GetDrawableSize(m_pWindow, &w, &h);
+				ReshapeGL(w, h);
+			}
 			break;
 		}
-        case SDL_KEYDOWN:
+
+		case SDL_MOUSEMOTION:
 		{
-			m_pKeys = SDL_GetKeyState(NULL);
-
-			if (m_pKeys[SDLK_ESCAPE]) m_bRunning = false;
-
-			//if (m_pKeys[SDLK_F12]) SDL_WM_ToggleFullScreen(m_pSurfDisplay);
-
-			if (m_pKeys[SDLK_F12])	// toggle fullscreen mode
+			if (SDL_GetRelativeMouseMode())
 			{
-				if (bFullScreen)
-				{
-					bFullScreen = false;
-					SDL_FreeSurface(m_pSurfDisplay);
-					CreateWindowGL(Xres, Yres);
-				}
-				else
-				{
-					bFullScreen = true;
-					SDL_FreeSurface(m_pSurfDisplay);
-					CreateWindowGL(m_ppDisplayModes[0]->w, m_ppDisplayModes[0]->h);	// attempt to use the highest res available
-					SDL_WM_ToggleFullScreen(m_pSurfDisplay);
-				}
+				m_iMouseRelX += pEvent->motion.xrel;
+				m_iMouseRelY += pEvent->motion.yrel;
+			}
+			break;
+		}
+
+		case SDL_MOUSEBUTTONDOWN:
+		{
+			// re-capture the mouse after it was released (e.g. Esc in the browser)
+			if (!SDL_GetRelativeMouseMode())
+				SDL_SetRelativeMouseMode(SDL_TRUE);
+			break;
+		}
+
+		case SDL_KEYDOWN:
+		{
+			if (pEvent->key.repeat) break;
+
+			switch (pEvent->key.keysym.sym)
+			{
+#ifndef __EMSCRIPTEN__
+				// a web page can't quit; in the browser Esc releases the mouse instead
+				case SDLK_ESCAPE:
+					m_bRunning = false;
+					break;
+#endif
+				case SDLK_F12:		// toggle fullscreen mode
+					ToggleFullScreen();
+					break;
 			}
 			break;
 		}
@@ -189,12 +242,21 @@ void CApp::OnEvent(SDL_Event* pEvent)
 // Perspective and viewport calculation
 void CApp::ReshapeGL(int width, int height)
 {
+	if (height == 0) height = 1;
+
 	glViewport(0, 0, (GLsizei)(width), (GLsizei)(height));
 
-	// perspective calculation
+	// perspective calculation (same matrix as gluPerspective)
+	float f = 1.0f / (float)tan(Deg2Rad(Fov) / 2.0f);
+	float aspect = (GLfloat)(width) / (GLfloat)(height);
+	float m[16] = {
+		f / aspect, 0.0f, 0.0f, 0.0f,
+		0.0f, f, 0.0f, 0.0f,
+		0.0f, 0.0f, (zFar + zNear) / (zNear - zFar), -1.0f,
+		0.0f, 0.0f, (2.0f * zFar * zNear) / (zNear - zFar), 0.0f };
+
 	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	gluPerspective(Fov, (GLfloat)(width) / (GLfloat)(height), zNear, zFar);
+	glLoadMatrixf(m);
 
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();
@@ -203,28 +265,39 @@ void CApp::ReshapeGL(int width, int height)
 // Create the OpenGL window
 bool CApp::CreateWindowGL(int width, int height)
 {
-	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 5);
-	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 5);
-	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 5);
-	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16);
+	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, zBufDepth);
+	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, StencilBufDepth);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-	//SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-	//SDL_GL_SetAttribute(SDL_GL_BUFFER_SIZE, 32);
-	//SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-	//SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 2);
+	Uint32 uFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+	if (bFullScreen) uFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 
-	//if ((m_pSurfDisplay = SDL_SetVideoMode(width, height, 32, SDL_HWSURFACE | SDL_DOUBLEBUF)) == NULL)
-	if ((m_pSurfDisplay = SDL_SetVideoMode(width, height, 32, SDL_HWSURFACE | SDL_OPENGLBLIT)) == NULL)
+	m_pWindow = SDL_CreateWindow(appTitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, uFlags);
+	if (m_pWindow == NULL)
 	{
-        WriteToLog("Error setting display mode!!\n");
+		WriteToLog("Error creating the window!!\n");
+		WriteToLog(SDL_GetError());
 		return false;
 	}
 
-	// open the Screen Alpha Channel
-	SDL_FillRect(m_pSurfDisplay, NULL, SDL_MapRGBA(m_pSurfDisplay->format, 0, 0, 0, 0));
+	m_glContext = SDL_GL_CreateContext(m_pWindow);
+	if (m_glContext == NULL)
+	{
+		WriteToLog("Error creating the OpenGL context!!\n");
+		WriteToLog(SDL_GetError());
+		return false;
+	}
 
-	ReshapeGL(width, height);
+#ifndef __EMSCRIPTEN__
+	SDL_GL_SetSwapInterval(1);	// vsync (the browser always syncs to the display)
+#endif
+
+	int w, h;
+	SDL_GL_GetDrawableSize(m_pWindow, &w, &h);
+	ReshapeGL(w, h);
 
 	return true;
 }
@@ -235,46 +308,41 @@ void CApp::CalculateFrameRate()
 	static float lastTime	        = 0.0f;
 	static char strFrameRate[50]	= {0};
 
-	static float frameTime = SDL_GetTicks() * 0.001f;
-
 	float currentTime = SDL_GetTicks() * 0.001f;
-
- 	m_fFrameInterval = currentTime - frameTime;
-	frameTime = currentTime;
 
 	framesPerSecond++;
 
 	// after 1 second has passed => calculate the FPS
 	if (currentTime - lastTime > 1.0f)
-    {
+	{
 		lastTime = currentTime;
-
-		sprintf(strFrameRate, "   FPS: %d", int(framesPerSecond));
-
+		snprintf(strFrameRate, sizeof(strFrameRate), "   FPS: %d", int(framesPerSecond));
 		std::string strTitle(appTitle);
-		std::string strFPS(strFrameRate);
-		strTitle += strFPS;
-
-		//::SetWindowText(window.hWnd, NULL /*s2ws(strTitle).c_str()*/);
-		SDL_WM_SetCaption(strTitle.c_str(), NULL);
-
+		strTitle += strFrameRate;
+		SDL_SetWindowTitle(m_pWindow, strTitle.c_str());
 		framesPerSecond = 0.0f;
-    }
+	}
+}
+
+// one fixed simulation step: keyboard movement, animations, collision and gravity
+void CApp::OnSimulate(float fTimeStep)
+{
+	m_fFrameInterval = fTimeStep;
+
+	// move according to the keyboard (mouse look is applied every frame in OnFrame)
+	m_Camera.Update(0, 0, m_pKeys, fTimeStep);
+
+	// update animated objects
+	m_DrawGL.AnimateObjects(m_pScene);
+
+	// check for camera (player) collision against the world
+	m_Camera.CheckCameraCollision(m_pScene, fTimeStep);
 }
 
 void CApp::OnRender()
 {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	glLoadIdentity();
-
-	// update the camera view and position (move according mouse and keyboard events)
-	m_Camera.Update(m_pSurfDisplay, m_pKeys, m_fFrameInterval);
-
-	// update animated objects
-	m_DrawGL.AnimateObjects(m_pScene);
-
-	// check for camera (player) collision against the world
-	m_Camera.CheckCameraCollision(m_pScene, m_fFrameInterval);
 
 	// update world camera (player) position and direction
 	m_Camera.Look();
@@ -284,47 +352,80 @@ void CApp::OnRender()
 
 	//////////////////////////////////////////////////////////////////////////////////////////////
 	// Draw all non transparent polygons first
-
 	m_DrawGL.DrawNonTransparentSurfaces(m_pScene);
 
 	/////////////////////////////////////////////////////////////////////////////////////////////
 	// Draw all transparent polygons sorted from back to front
-
 	m_DrawGL.DrawTransparentSurfaces(m_pScene);
 
-	glFlush();
+#ifndef __EMSCRIPTEN__
+	if (g_pScreenshotFile && SDL_GetTicks() - m_uStartTicks > 2000)
+	{
+		int w, h;
+		SDL_GL_GetDrawableSize(m_pWindow, &w, &h);
+		SaveScreenshotPPM(g_pScreenshotFile, w, h);
+		m_bRunning = false;
+	}
+#endif
 
-	SDL_GL_SwapBuffers();
+	SDL_GL_SwapWindow(m_pWindow);
+}
+
+void CApp::OnFrame()
+{
+	SDL_Event Event;
+	while (SDL_PollEvent(&Event))
+	{
+		OnEvent(&Event);
+	}
+
+	Uint32 uNow = SDL_GetTicks();
+	float fElapsed = (uNow - m_uLastTicks) * 0.001f;
+	m_uLastTicks = uNow;
+	if (fElapsed > MaxFrameTime) fElapsed = MaxFrameTime;
+
+	// mouse look every frame, so looking around stays smooth at any refresh rate
+	m_Camera.Update(m_iMouseRelX, m_iMouseRelY, NULL, 0.0f);
+	m_iMouseRelX = 0;
+	m_iMouseRelY = 0;
+
+	// game logic in fixed steps
+	m_fAccumulator += fElapsed;
+	while (m_fAccumulator >= SimTimeStep)
+	{
+		OnSimulate(SimTimeStep);
+		m_fAccumulator -= SimTimeStep;
+	}
+
+	CalculateFrameRate();
+	OnRender();
+}
+
+void CApp::MainLoopCallback()
+{
+	s_pInstance->OnFrame();
 }
 
 int CApp::OnExecute()
 {
-    m_logFile = fopen(logFile, "w");    // create a log file
+	s_pInstance = this;
+
+	m_logFile = fopen(logFile, "w");    // create a log file
 
 	if (OnInit() == false)
 	{
 		return -1;
 	}
 
-	SDL_Event Event;
-
-	Uint32 tickCount;
-
+#ifdef __EMSCRIPTEN__
+	// the browser calls us once per animation frame; this call does not return
+	emscripten_set_main_loop(MainLoopCallback, 0, 1);
+#else
 	while (m_bRunning)
 	{
-		while (SDL_PollEvent(&Event))
-		{
-			OnEvent(&Event);
-		}
-
-		tickCount = SDL_GetTicks();
-
-		CalculateFrameRate();
-		OnRender();
-
-		// Lock the Frame Rate to aproximately 40 FPS (this is a hack to solve some timing issues, when framerate is very high)
-		while (SDL_GetTicks() - tickCount < 30) {};
+		OnFrame();
 	}
+#endif
 
 	OnCleanup();
 
@@ -333,12 +434,11 @@ int CApp::OnExecute()
 
 void CApp::OnCleanup()
 {
-    m_DrawGL.DeinitializeGL();
+	m_DrawGL.DeinitializeGL();
 	delete m_pScene;
-
-    fclose(m_logFile);
-
-	SDL_FreeSurface(m_pSurfDisplay);
+	if (m_logFile) fclose(m_logFile);
+	SDL_GL_DeleteContext(m_glContext);
+	SDL_DestroyWindow(m_pWindow);
 	SDL_Quit();
 }
 

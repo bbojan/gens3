@@ -59,33 +59,23 @@ CCamera::~CCamera()
 }
 
 // Set the camera view by mouse
-void CCamera::MouseLook(SDL_Surface * pSurface)
+// iRelX / iRelY: relative mouse motion (in pixels) since the last call
+// (SDL2 relative mouse mode; pointer lock in the browser)
+void CCamera::MouseLook(int iRelX, int iRelY)
 {
-	//POINT mousePos;
-	int mousePosX = 0;
-	int mousePosY = 0;
-	int middleX = pSurface->w / 2;
-	int middleY = pSurface->h / 2;
 	float angleY = 0.0f;
 	float angleX = 0.0f;
 	float mousedx, mousedy, mouse_x, mouse_y;
 	static float old_mouse_x = 0.0f;
 	static float old_mouse_y = 0.0f;
 
-	// Get the mouse's current X,Y position
-	//::GetCursorPos(&mousePos);
-	SDL_GetMouseState(&mousePosX, &mousePosY);
-	
-	// If our cursor is still in the middle, we never moved... so don't update the screen
-	if ((mousePosX == middleX) && (mousePosY == middleY))
+	// If the mouse didn't move, there is nothing to update
+	if (iRelX == 0 && iRelY == 0)
 		return;
 
-	// Set the mouse position to the middle of our window
-	//::SetCursorPos(middleX, middleY);
-	SDL_WarpMouse((Uint16)middleX, (Uint16)middleY);
-
-	mousedx = (float)(middleX - mousePosX);
-	mousedy = (float)(middleY - mousePosY);
+	// same sign convention as the original code, which measured (window middle - cursor)
+	mousedx = (float)(-iRelX);
+	mousedy = (float)(-iRelY);
 
 	if (m_filter)
 	{
@@ -346,7 +336,7 @@ void CCamera::CheckCameraCollision(CScene * pScene, float fFrameInterval)
 }
 
 // check for keyboard presses and call the appropriate function for camera movement
-void CCamera::CheckForMovement(Uint8 * pKeys, float fFrameInterval)
+void CCamera::CheckForMovement(const Uint8 * pKeys, float fFrameInterval)
 {	
 	if (!pKeys) return;
 
@@ -355,38 +345,38 @@ void CCamera::CheckForMovement(Uint8 * pKeys, float fFrameInterval)
 	//float speed = kSpeed * 0.001f;
 
 	// Check if we hit the Up arrow or the 'w' key
-	if (pKeys[SDLK_UP] || pKeys[SDLK_w]) 
+	if (pKeys[SDL_SCANCODE_UP] || pKeys[SDL_SCANCODE_W]) 
 	{
 		MoveCamera(speed);				
 	}
 
 	// Check if we hit the Down arrow or the 's' key
-	if (pKeys[SDLK_DOWN] || pKeys[SDLK_s]) 
+	if (pKeys[SDL_SCANCODE_DOWN] || pKeys[SDL_SCANCODE_S]) 
 	{
 		MoveCamera(-speed);				
 	}
 
 	// Check if we hit the Left arrow or the 'a' key
-	if (pKeys[SDLK_LEFT] || pKeys[SDLK_a]) 
+	if (pKeys[SDL_SCANCODE_LEFT] || pKeys[SDL_SCANCODE_A]) 
 	{
 		StrafeCamera(-speed);
 	}
 
 	// Check if we hit the Right arrow or the 'd' key
-	if (pKeys[SDLK_RIGHT] || pKeys[SDLK_d]) 
+	if (pKeys[SDL_SCANCODE_RIGHT] || pKeys[SDL_SCANCODE_D]) 
 	{
 		StrafeCamera(speed);
 	}	
 
 	// Jumping Tweak (jump on SPACE or right mouse button)
-	if (pKeys[SDLK_SPACE] || (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON(3))) 
+	if (pKeys[SDL_SCANCODE_SPACE] || (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON(3))) 
 	{
 		m_vPosition.y += 0.33f;
 		m_vView.y += 0.33f;
 	}	
 
 	// Toggle No_Clip
-	if (pKeys[SDLK_F8] && bNoCl)
+	if (pKeys[SDL_SCANCODE_F8] && bNoCl)
 	{
 		if (bNoClip)
 		{
@@ -398,7 +388,7 @@ void CCamera::CheckForMovement(Uint8 * pKeys, float fFrameInterval)
 		}
 	}
 
-	if (!(pKeys[SDLK_F8]))
+	if (!(pKeys[SDL_SCANCODE_F8]))
 	{
 		bNoCl = true;
 	}
@@ -408,7 +398,7 @@ void CCamera::CheckForMovement(Uint8 * pKeys, float fFrameInterval)
 	}
 
 	// Toggle Invert Mouse
-	if (pKeys[SDLK_F5] && bInvm)
+	if (pKeys[SDL_SCANCODE_F5] && bInvm)
 	{
 		if (bInvertMouse)
 		{
@@ -420,7 +410,7 @@ void CCamera::CheckForMovement(Uint8 * pKeys, float fFrameInterval)
 		}
 	}
 
-	if (!(pKeys[SDLK_F5]))
+	if (!(pKeys[SDL_SCANCODE_F5]))
 	{
 		bInvm = true;
 	}
@@ -431,7 +421,7 @@ void CCamera::CheckForMovement(Uint8 * pKeys, float fFrameInterval)
 }
 
 // update the camera view and position
-void CCamera::Update(SDL_Surface * pSurface, Uint8 * pKeys, float fFrameInterval) 
+void CCamera::Update(int iRelX, int iRelY, const Uint8 * pKeys, float fFrameInterval) 
 {
 	// Calculate a perpendicular side vector used for side movement (strafing)
 	CVector vSide = Cross(m_vView - m_vPosition, m_vUpVector);
@@ -440,7 +430,7 @@ void CCamera::Update(SDL_Surface * pSurface, Uint8 * pKeys, float fFrameInterval
 	m_vStrafe = Normalize(vSide);
 
 	// Move the camera view by the mouse
-	MouseLook(pSurface);
+	MouseLook(iRelX, iRelY);
 
 	// This checks to see if the keyboard was pressed
 	CheckForMovement(pKeys, fFrameInterval);
@@ -452,7 +442,17 @@ void CCamera::Update(SDL_Surface * pSurface, Uint8 * pKeys, float fFrameInterval
 // update the world camera position
 void CCamera::Look()
 {
-	gluLookAt(m_vPosition.x, m_vPosition.y, m_vPosition.z,	
-			  m_vView.x,	 m_vView.y,     m_vView.z,	
-			  m_vUpVector.x, m_vUpVector.y, m_vUpVector.z);
+	// same matrix as gluLookAt (GLU is not available in WebGL / Emscripten)
+	CVector f = Normalize(m_vView - m_vPosition);
+	CVector s = Normalize(Cross(f, m_vUpVector));
+	CVector u = Cross(s, f);
+
+	float m[16] = {
+		s.x, u.x, -f.x, 0.0f,
+		s.y, u.y, -f.y, 0.0f,
+		s.z, u.z, -f.z, 0.0f,
+		0.0f, 0.0f, 0.0f, 1.0f };
+
+	glMultMatrixf(m);
+	glTranslatef(-m_vPosition.x, -m_vPosition.y, -m_vPosition.z);
 }

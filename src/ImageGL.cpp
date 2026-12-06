@@ -20,6 +20,7 @@
 
 
 #include "App.h"
+#include <vector>
 #include "ImageGL.h"
 #include "Material.h"
 #include "SubMaterial.h"
@@ -33,6 +34,72 @@
 
 unsigned int			g_iTexture[MAX_TEXTURES];	// a global variable to hold texture indexes for binded OpenGL textures
 
+
+// round up to the next power of two
+static int NextPow2(int n)
+{
+	int p = 1;
+	while (p < n) p <<= 1;
+	return p;
+}
+
+// Upload an image and all of its mipmap levels to the currently bound texture.
+// Like gluBuild2DMipmaps, it rescales non power-of-two images first
+// (WebGL 1 can only mipmap power-of-two textures).
+static void BuildMipmaps(int iFormat, int iChannels, int iWidth, int iHeight, const unsigned char * pSrc)
+{
+	int w = NextPow2(iWidth);
+	int h = NextPow2(iHeight);
+
+	unsigned char * pLevel = new unsigned char[w * h * iChannels];
+
+	// nearest-neighbour rescale to power-of-two size (a plain copy when already power-of-two)
+	for (int y = 0; y < h; y++)
+	{
+		int sy = y * iHeight / h;
+		for (int x = 0; x < w; x++)
+		{
+			int sx = x * iWidth / w;
+			for (int c = 0; c < iChannels; c++)
+				pLevel[(y * w + x) * iChannels + c] = pSrc[(sy * iWidth + sx) * iChannels + c];
+		}
+	}
+
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+	int iLevel = 0;
+	while (true)
+	{
+		glTexImage2D(GL_TEXTURE_2D, iLevel, iFormat, w, h, 0, iFormat, GL_UNSIGNED_BYTE, pLevel);
+		if (w == 1 && h == 1) break;
+
+		// 2x2 box filter down to the next level
+		int nw = w > 1 ? w / 2 : 1;
+		int nh = h > 1 ? h / 2 : 1;
+		unsigned char * pNext = new unsigned char[nw * nh * iChannels];
+		for (int y = 0; y < nh; y++)
+		{
+			int y0 = (h > 1) ? y * 2 : 0, y1 = (h > 1) ? y * 2 + 1 : 0;
+			for (int x = 0; x < nw; x++)
+			{
+				int x0 = (w > 1) ? x * 2 : 0, x1 = (w > 1) ? x * 2 + 1 : 0;
+				for (int c = 0; c < iChannels; c++)
+				{
+					int sum = pLevel[(y0 * w + x0) * iChannels + c] + pLevel[(y0 * w + x1) * iChannels + c]
+					        + pLevel[(y1 * w + x0) * iChannels + c] + pLevel[(y1 * w + x1) * iChannels + c];
+					pNext[(y * nw + x) * iChannels + c] = (unsigned char)((sum + 2) / 4);
+				}
+			}
+		}
+		delete[] pLevel;
+		pLevel = pNext;
+		w = nw;
+		h = nh;
+		iLevel++;
+	}
+
+	delete[] pLevel;
+}
 
 CImageGL::CImageGL()
 : m_iChannels(0)
@@ -341,11 +408,12 @@ void CImageGL::CreateTexture(unsigned int textureArray[], const char * strFileNa
 	}
 
 	// Build Mipmaps (builds different versions of the picture for distances - looks better)
-	gluBuild2DMipmaps(GL_TEXTURE_2D, m_iChannels, m_iWidth, m_iHeight, iTextureType, GL_UNSIGNED_BYTE, m_pImageBuf);
+	// (replaces gluBuild2DMipmaps, which is not available in WebGL / Emscripten)
+	BuildMipmaps(iTextureType, m_iChannels, m_iWidth, m_iHeight, m_pImageBuf);
 
 	// Set GL_LINEAR_MIPMAP_LINEAR (Trilinear) texture filtering
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
 	// Free the image buffer
 	if (m_pImageBuf)
@@ -358,8 +426,9 @@ void CImageGL::CreateTexture(unsigned int textureArray[], const char * strFileNa
 
 bool CImageGL::LoadGLTextures(CScene * pScene)
 {
-	std::string strTextureNames[MAX_TEXTURES];
-	bool bTextureIsTransparent[MAX_TEXTURES];
+	// on the heap: two 10000-entry arrays (~250 KB) overflow the 64 KB WebAssembly stack
+	std::vector<std::string> strTextureNames(MAX_TEXTURES);
+	std::vector<bool> bTextureIsTransparent(MAX_TEXTURES, false);
 
 	int iIndex = 0;
 	int iTextureCount = 0;

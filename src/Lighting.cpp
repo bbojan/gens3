@@ -26,6 +26,16 @@
 #include "LightObject.h"
 #include "Scene.h"
 
+// Emscripten's GL emulation aborts on GL_EMISSION, so self-illumination is skipped there
+static void SetEmission(GLenum face, const GLfloat * pEmission)
+{
+#ifdef __EMSCRIPTEN__
+	(void)face; (void)pEmission;
+#else
+	glMaterialfv(face, GL_EMISSION, pEmission);
+#endif
+}
+
 int GL_Light[8] = {GL_LIGHT0, GL_LIGHT1, GL_LIGHT2, GL_LIGHT3, GL_LIGHT4, GL_LIGHT5, GL_LIGHT6, GL_LIGHT7};
 
 // setup material lighting properties
@@ -54,7 +64,7 @@ void SetupMaterial(int mat_ref, CScene * pScene)
 	glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuse_reflectance);
 	glMaterialfv(GL_FRONT, GL_SPECULAR, specular_reflectance);
 	glMaterialf(GL_FRONT, GL_SHININESS, specular_exponent);
-	glMaterialfv(GL_FRONT, GL_EMISSION, material_emission);
+	SetEmission(GL_FRONT, material_emission);
 }
 
 // setup submaterial lighting properties
@@ -83,7 +93,7 @@ void SetupSubMaterial(int mat_ref, int mat_id, CScene * pScene)
 	glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuse_reflectance);
 	glMaterialfv(GL_FRONT, GL_SPECULAR, specular_reflectance);
 	glMaterialf(GL_FRONT, GL_SHININESS, specular_exponent);
-	glMaterialfv(GL_FRONT, GL_EMISSION, material_emission);
+	SetEmission(GL_FRONT, material_emission);
 }
 
 // setup material lighting properties for transparent materials
@@ -112,7 +122,7 @@ void SetupMaterialAlpha(int mat_ref, CScene * pScene)
 	glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, diffuse_reflectance);
 	glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, specular_reflectance);
 	glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, specular_exponent);
-	glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, material_emission);
+	SetEmission(GL_FRONT_AND_BACK, material_emission);
 }
 
 // setup submaterial lighting properties for transparent materials
@@ -141,7 +151,7 @@ void SetupSubMaterialAlpha(int mat_ref, int mat_id, CScene * pScene)
 	glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, diffuse_reflectance);
 	glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, specular_reflectance);
 	glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, specular_exponent);
-	glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, material_emission);
+	SetEmission(GL_FRONT_AND_BACK, material_emission);
 }
 
 // setup material lighting properties for the default material
@@ -157,7 +167,7 @@ void SetupMaterial_NoName()
 	glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuse_reflectance);
 	glMaterialfv(GL_FRONT, GL_SPECULAR, specular_reflectance);
 	glMaterialf(GL_FRONT, GL_SHININESS, specular_exponent);
-	glMaterialfv(GL_FRONT, GL_EMISSION, material_emission);
+	SetEmission(GL_FRONT, material_emission);
 }
 
 // setup lights properties
