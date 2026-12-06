@@ -86,6 +86,14 @@ enabled lights, so the original code runs it without hitting the crash bugs belo
   iPhone. Adding the page to the home screen gives a full-screen view.
 - The web page needs WebGL 2. There is no WebGL 1 fallback.
 - No Windows build is set up (it would need a GL function loader).
+- Shotgun balls pass through animated objects (fans, platforms, the skull): only the
+  static geometry is in their collision grid. They don't collide with each other or the
+  player.
+- With 16 balls the shader evaluates up to 20 lights per vertex or pixel. Fine on
+  desktops; older phones may slow down with Enhanced lighting.
+- Touch input has only been tested with Chromium's phone emulation, not on a real
+  iPhone or in Safari's WebKit. The page uses Pointer Events and `touch-action: none`,
+  which Safari supports since iOS 13.
 
 ## Code health
 

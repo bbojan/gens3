@@ -34,6 +34,7 @@ flowchart TD
 | `ImageGL.h/.cpp` | TGA loader and OpenGL texture creation (own mipmap builder) |
 | `DrawGL.h/.cpp` | Shader renderer: builds the vertex buffers, draws opaque and sorted transparent triangles, applies animations |
 | `Lighting.h/.cpp` | Turns ASE materials and lights into shader parameters, face normal calculation |
+| `Shotgun.h/.cpp` | Port addition: the shotgun, its balls (physics, collision against a grid of the level's static triangles) and their lights |
 | `Camera.h/.cpp` | Mouse and touch look, WASD and joystick movement, jump, no-clip, inverted Y, collision and gravity, view matrix |
 | `3DMath.h/.cpp` | `CVector`, dot/cross/normalize, sphere-plane classification, point-in-triangle, edge collision, 4×4 matrices |
 | `Triangle.h/.cpp` | Unused helper type |
@@ -97,11 +98,15 @@ OnSimulate × n              fixed 30 ms steps (catches up at most 0.25 s after 
     CCamera::Update             keyboard and joystick movement, jump, no-clip
     CDrawGL::AnimateObjects     rewrite vertex lists of animated meshes / light positions
     CCamera::CheckCameraCollision   sphere against every triangle in the scene, then gravity
+    CShotgun::Fire / Update     fire if the trigger is held; move and bounce the balls
 OnRender
     CCamera::GetViewMatrix      equal to gluLookAt
     CDrawGL::SetView            projection, view, camera position
+    SetExtraLights              ball lights and muzzle flash, after the level's lights
     DrawNonTransparentSurfaces
+    DrawBalls                   emissive spheres
     DrawTransparentSurfaces     view-space depth sort, blended, depth writes off
+    DrawGun                     depth cleared first, so the gun never sinks into walls
 SDL_GL_SwapWindow
 ```
 
@@ -152,6 +157,29 @@ renderer differs from the old one by 0.00/255 on average (at most 1/255).
   maximum of 8; extra lights are ignored). Ambient is 10% of the light colour, diffuse and specular equal the
   colour, attenuation is constant 1 + quadratic `1 / LIGHT_INTENS`. Global ambient is
   black.
+
+### Shotgun (`CShotgun`, port addition)
+
+- **Firing:** the trigger (left mouse button, F, or the FIRE touch button) fires the
+  right barrel, then the left one 0.15 s later if still held, then reloads for 0.9 s.
+  A short click between two simulation steps is latched, so it still fires. Each
+  barrel fires 3 balls from inside the player's collision sphere (so never from inside
+  a wall) at 40 units/s with about ±3.5° spread.
+- **Balls:** radius 0.35, random hue (HSV with saturation 0.8), gravity 30 units/s²,
+  4 substeps per 30 ms step so they can't pass through walls. At most 16; the oldest is
+  removed first. They live 20 s and fade over the last 3 s.
+- **Collision:** at startup the static (non-animated) triangles go into a uniform grid
+  (4-unit cells). Each substep a ball tests the triangles in the cells it overlaps:
+  closest point on the triangle, push out, reflect the normal velocity × 0.6 and keep
+  97% of the tangential velocity. Balls pass through animated objects.
+- **Lights:** each ball is a point light with its colour × 2, quadratic attenuation
+  0.01 (half brightness at 10 units), no ambient. A warm muzzle flash light lasts
+  70 ms. The shader has room for 24 lights: the level's (at most 8, as in the original)
+  plus these.
+- **Drawing:** balls are spheres drawn with their colour as emission. The gun (two
+  barrels, rib, receiver, wooden forend) is built in code and placed in front of the
+  camera each frame, with a recoil kick; it is lit by the same lights, so it picks up
+  the balls' colours.
 
 ### Collision and movement (`CCamera`)
 

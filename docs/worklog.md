@@ -54,6 +54,27 @@ in [prompts-log.md](prompts-log.md).
   GitHub Actions.
 - Set the repository's website (About box) to <https://bbojan.github.io/gens3/>.
 
+### Shotgun with glowing balls
+- New `src/Shotgun.h/.cpp`: double-barrelled shotgun, 3 balls per barrel, random
+  colours, gravity, bounces against a uniform grid of the level's static triangles,
+  4 substeps per step. Each ball is a point light; a muzzle flash lights the area for
+  70 ms. Up to 16 balls, 20 s life with a fade.
+- Renderer: 24 light slots (level lights still capped at 8), `SetExtraLights`,
+  `DrawBalls` (emissive spheres), `DrawGun` (model built in code, recoil, depth cleared
+  so it never clips into walls, culling off because gun space is mirrored).
+- Input: left mouse button (not the click that captures the pointer), F, and a FIRE
+  touch button (`gens3_fire`). Hold to keep firing. Ctrl was left out on purpose:
+  Ctrl+W would close the browser tab.
+- Debug: `GENS3_FIRE=1`, `GENS3_SCREENSHOT_MS`.
+- **Verified:** native screenshots at 0.4, 1.5 and 4 s show the balls flying, bouncing
+  and resting, with coloured light on the walls, floor, platform and gun
+  (`docs/images/shotgun-lights.jpg`). The first gun render was inside-out (mirrored
+  basis); fixed. Web, 740×360 phone emulation: FIRE fires, balls and gun render, no
+  console errors. No warnings in either build.
+- The user asked whether touch works in Safari/WebKit and Chrome. Chrome: tested
+  (emulation). Safari: not tested on a device; the iOS Simulator needs a full Xcode
+  install, which this Mac doesn't have.
+
 ### Original / Enhanced lighting (F6)
 - The user asked to make F6 more visible. Chose: an on-screen indicator, plus an
   **Enhanced** mode that uses the level's smooth normals with per-pixel lighting.

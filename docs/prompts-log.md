@@ -40,3 +40,4 @@ The user's requests to Claude in this project, word for word, oldest first.
 | 34 | 2026-12-07 | do A + B to have option to choose on desktop /. mobile |
 | 35 | 2026-12-07 | after all this try to add a double barrel shotgun that shoots balls in random colors that are light sources and they bounce in the world with physics and we see the lighting effects |
 | 36 | 2026-12-07 | have a touch shot button |
+| 37 | 2026-12-07 | are you sure touch events work for safari webkit and chrome |

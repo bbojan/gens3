@@ -40,6 +40,8 @@
   .tbtn { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12);
           color: rgba(255,255,255,.85); font: 600 13px system-ui, sans-serif; display: flex; align-items: center; justify-content: center; }
   .tbtn.down { background: rgba(255,255,255,.35); }
+  #btn-fire { width: 84px; height: 84px; right: calc(112px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom));
+              background: rgba(255,120,60,.22); border-color: rgba(255,150,90,.6); font-weight: 600; }
   #btn-jump { width: 76px; height: 76px; right: calc(24px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); }
   #btn-full { width: 44px; height: 44px; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 18px; }
   #btn-invert { width: 44px; height: 44px; right: calc(72px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); font-size: 11px; }
@@ -62,6 +64,7 @@
 
   <div id="touch" aria-hidden="true">
     <div id="stick-base"></div><div id="stick-knob"></div>
+    <div class="tbtn" id="btn-fire">FIRE</div>
     <div class="tbtn" id="btn-jump">JUMP</div>
     <div class="tbtn" id="btn-full" title="Fullscreen">⛶</div>
     <div class="tbtn" id="btn-invert" title="Invert vertical look">INV Y</div>
@@ -73,12 +76,12 @@
     <h1>Gens3</h1>
     <div id="status">Loading…</div>
     <div class="hint mouse-only">
-      Click to play · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · mouse look ·
+      Click to play · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · mouse look · click or <kbd>F</kbd> fire ·
       <kbd>Space</kbd> jump · <kbd>F8</kbd> no-clip · <kbd>F5</kbd> invert Y ·
       <kbd>F6</kbd> original / enhanced lighting · <kbd>F12</kbd> fullscreen · <kbd>Esc</kbd> release mouse
     </div>
     <div class="hint touch-only">
-      Left side: drag to move · Right side: drag to look · JUMP button to jump · INV Y inverts looking up/down · LIGHT enhanced lighting · FLY no-clip
+      Left side: drag to move · Right side: drag to look · FIRE shoots (hold to keep firing) · JUMP button to jump · INV Y inverts looking up/down · LIGHT enhanced lighting · FLY no-clip
     </div>
     <div class="credit touch-only">
       Gens3 3D Engine by <strong>Dimitar Vangelovski</strong> (2009–2011) · GNU GPL v2 ·
@@ -257,6 +260,14 @@
     jumpBtn.addEventListener('pointerup', function () { jump(false); });
     jumpBtn.addEventListener('pointercancel', function () { jump(false); });
     jumpBtn.addEventListener('pointerleave', function () { jump(false); });
+
+    // shotgun trigger: fires while held, one barrel after the other, then reloads
+    var fireBtn = document.getElementById('btn-fire');
+    function fire(held) { fireBtn.classList.toggle('down', held); if (ready && Module._gens3_fire) Module._gens3_fire(held ? 1 : 0); }
+    fireBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); fire(true); });
+    fireBtn.addEventListener('pointerup', function () { fire(false); });
+    fireBtn.addEventListener('pointercancel', function () { fire(false); });
+    fireBtn.addEventListener('pointerleave', function () { fire(false); });
 
     fullBtn.addEventListener('click', function (e) {
       e.stopPropagation();

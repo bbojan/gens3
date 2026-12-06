@@ -56,6 +56,8 @@ CApp * CApp::s_pInstance = NULL;
 // Debug aid: GENS3_SCREENSHOT=<file.ppm> renders ~2 s without grabbing the mouse,
 // saves the last frame as a PPM image and quits (used to check rendering headlessly).
 static const char * g_pScreenshotFile = NULL;
+static Uint32 g_uScreenshotMs = 2000;	// GENS3_SCREENSHOT_MS
+static bool g_bAutoFire = false;		// GENS3_FIRE=1: hold the trigger for the first 1.2 s
 
 static void SaveScreenshotPPM(const char * pFile, int w, int h)
 {
@@ -83,6 +85,8 @@ CApp::CApp()
 	m_iMouseRelX = 0;
 	m_iMouseRelY = 0;
 	m_fFrameInterval = 0.0f;
+	m_bTriggerHeld = false;
+	m_bFireLatched = false;
 	m_fAccumulator = 0.0f;
 	m_uLastTicks = 0;
 	m_uStartTicks = 0;
@@ -145,6 +149,8 @@ bool CApp::OnInit()
 	WriteToLog("Initializing OpenGL...\n");
 
 	// Initialize OpenGL
+	m_Shotgun.Initialize(m_pScene);
+
 	if (!m_DrawGL.InitializeGL(m_pScene))
 	{
 		WriteToLog("Failed to initialize OpenGL!!\n");
@@ -179,6 +185,8 @@ bool CApp::OnInit()
 			CCamera::SetNoClip(true);
 		}
 	}
+	if (getenv("GENS3_SCREENSHOT_MS")) g_uScreenshotMs = (Uint32)atoi(getenv("GENS3_SCREENSHOT_MS"));
+	g_bAutoFire = getenv("GENS3_FIRE") != NULL;
 	g_pScreenshotFile = getenv("GENS3_SCREENSHOT");
 	if (!g_pScreenshotFile)
 #endif
@@ -212,6 +220,12 @@ void CApp::OnTouchJump(bool bHeld)
 	m_Camera.SetJumpHeld(bHeld);
 }
 
+void CApp::OnTrigger(bool bHeld)
+{
+	if (bHeld && !m_bTriggerHeld) m_bFireLatched = true;
+	m_bTriggerHeld = bHeld;
+}
+
 #ifdef __EMSCRIPTEN__
 extern "C" {
 EMSCRIPTEN_KEEPALIVE void gens3_touch_move(float fForward, float fStrafe)
@@ -225,6 +239,11 @@ EMSCRIPTEN_KEEPALIVE void gens3_touch_look(int iDeltaX, int iDeltaY)
 EMSCRIPTEN_KEEPALIVE void gens3_touch_jump(int iHeld)
 {
 	if (CApp::GetInstance()) CApp::GetInstance()->OnTouchJump(iHeld != 0);
+}
+// shotgun trigger (the page's FIRE button): 1 = pressed, 0 = released
+EMSCRIPTEN_KEEPALIVE void gens3_fire(int iHeld)
+{
+	if (CApp::GetInstance()) CApp::GetInstance()->OnTrigger(iHeld != 0);
 }
 // invert vertical look (same setting as F5), for the page's touch button / saved preference
 EMSCRIPTEN_KEEPALIVE void gens3_set_invert_y(int iInvert)
@@ -307,9 +326,19 @@ void CApp::OnEvent(SDL_Event* pEvent)
 
 		case SDL_MOUSEBUTTONDOWN:
 		{
-			// re-capture the mouse after it was released (e.g. Esc in the browser)
+			// re-capture the mouse after it was released (e.g. Esc in the browser);
+			// that click doesn't fire
 			if (!SDL_GetRelativeMouseMode())
 				SDL_SetRelativeMouseMode(SDL_TRUE);
+			else if (pEvent->button.button == SDL_BUTTON_LEFT)
+				OnTrigger(true);
+			break;
+		}
+
+		case SDL_MOUSEBUTTONUP:
+		{
+			if (pEvent->button.button == SDL_BUTTON_LEFT)
+				OnTrigger(false);
 			break;
 		}
 
@@ -452,6 +481,20 @@ void CApp::OnSimulate(float fTimeStep)
 
 	// check for camera (player) collision against the world
 	m_Camera.CheckCameraCollision(m_pScene, fTimeStep);
+
+	// shotgun: left mouse button or F, FIRE on touch screens (not Ctrl: Ctrl+W closes a browser tab)
+	bool bKeyFire = m_pKeys && m_pKeys[SDL_SCANCODE_F];
+	if (m_bFireLatched || m_bTriggerHeld || bKeyFire)
+	{
+		CVector vPos = m_Camera.GetPositionVector();
+		CVector vForward = Normalize(m_Camera.GetViewVector() - vPos);
+		CVector vRight = Normalize(Cross(vForward, CVector(0.0f, 1.0f, 0.0f)));
+		CVector vUp = Cross(vRight, vForward);
+		float pos[3] = { vPos.x, vPos.y, vPos.z }, fwd[3] = { vForward.x, vForward.y, vForward.z };
+		float right[3] = { vRight.x, vRight.y, vRight.z }, up[3] = { vUp.x, vUp.y, vUp.z };
+		if (m_Shotgun.Fire(pos, fwd, right, up)) m_bFireLatched = false;
+	}
+	m_Shotgun.Update(fTimeStep);
 }
 
 void CApp::OnRender()
@@ -463,16 +506,44 @@ void CApp::OnRender()
 	m_Camera.GetViewMatrix(view);
 	m_DrawGL.SetView(m_fProjection, view, m_Camera.GetPositionVector());
 
+	// the shotgun's glowing balls (and muzzle flash) are point lights too
+	std::vector<SLightParams> extraLights;
+	m_Shotgun.GetLights(extraLights);
+	m_DrawGL.SetExtraLights(extraLights);
+
 	//////////////////////////////////////////////////////////////////////////////////////////////
 	// Draw all non transparent polygons first
 	m_DrawGL.DrawNonTransparentSurfaces(m_pScene);
+
+	// the balls are opaque: draw them before the transparent pass
+	const std::vector<CShotgun::SBall> &balls = m_Shotgun.GetBalls();
+	std::vector<CDrawGL::SBallGL> ballsGL(balls.size());
+	for (size_t i = 0; i < balls.size(); i++)
+	{
+		for (int k = 0; k < 3; k++)
+		{
+			ballsGL[i].pos[k] = balls[i].pos[k];
+			ballsGL[i].color[k] = balls[i].color[k] * balls[i].brightness;
+		}
+		ballsGL[i].radius = CShotgun::BALL_RADIUS;
+	}
+	m_DrawGL.DrawBalls(m_pScene, ballsGL);
 
 	/////////////////////////////////////////////////////////////////////////////////////////////
 	// Draw all transparent polygons sorted from back to front
 	m_DrawGL.DrawTransparentSurfaces(m_pScene);
 
+	// the gun, over everything else
+	{
+		CVector vPos = m_Camera.GetPositionVector();
+		CVector vForward = Normalize(m_Camera.GetViewVector() - vPos);
+		CVector vRight = Normalize(Cross(vForward, CVector(0.0f, 1.0f, 0.0f)));
+		CVector vUp = Cross(vRight, vForward);
+		m_DrawGL.DrawGun(m_pScene, vPos, vForward, vRight, vUp, m_Shotgun.GetRecoil());
+	}
+
 #ifndef __EMSCRIPTEN__
-	if (g_pScreenshotFile && SDL_GetTicks() - m_uStartTicks > 2000)
+	if (g_pScreenshotFile && SDL_GetTicks() - m_uStartTicks > g_uScreenshotMs)
 	{
 		int w, h;
 		SDL_GL_GetDrawableSize(m_pWindow, &w, &h);
@@ -501,6 +572,10 @@ void CApp::OnFrame()
 	m_Camera.Update(m_iMouseRelX, m_iMouseRelY, NULL, 0.0f);
 	m_iMouseRelX = 0;
 	m_iMouseRelY = 0;
+
+#ifndef __EMSCRIPTEN__
+	if (g_bAutoFire) OnTrigger(SDL_GetTicks() - m_uStartTicks < 1200);
+#endif
 
 	// game logic in fixed steps
 	m_fAccumulator += fElapsed;

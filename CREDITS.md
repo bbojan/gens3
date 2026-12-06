@@ -27,6 +27,8 @@ Changes made in this repository (2026):
 - WebAssembly / browser build with Emscripten
 - Shader renderer (OpenGL 3.3 core / WebGL 2) that reproduces the original lighting
 - Touch controls for phones, inverted Y for mouse and touch
+- Enhanced lighting (smooth normals from the level, per-pixel)
+- A double-barrelled shotgun firing glowing, bouncing balls that light the level
 - Documentation in `docs/`
 
 All changes are listed in [docs/worklog.md](docs/worklog.md).

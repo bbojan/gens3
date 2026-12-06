@@ -24,6 +24,7 @@
 #include "Scene.h"
 #include "Camera.h"
 #include "DrawGL.h"
+#include "Shotgun.h"
 
 class CApp
 {
@@ -45,6 +46,7 @@ static  CApp * GetInstance() { return s_pInstance; }
         void OnTouchMove(float fForward, float fStrafe);
         void OnTouchLook(int iDeltaX, int iDeltaY);
         void OnTouchJump(bool bHeld);
+        void OnTrigger(bool bHeld);	// fire button: mouse, key or touch
         void TogglePerPixelLighting();	// F6: original / enhanced lighting
         bool IsPerPixelLighting() const { return m_DrawGL.IsPerPixelLighting(); }
 
@@ -62,6 +64,9 @@ private:
 	CScene *	m_pScene;
 	CDrawGL		m_DrawGL;
 	CCamera		m_Camera;
+	CShotgun	m_Shotgun;
+	bool		m_bTriggerHeld;		// fire while held (as fast as the barrels allow)
+	bool		m_bFireLatched;		// a press that hasn't fired yet (short clicks between steps)
 
 	bool	        m_bRunning;
 

@@ -60,6 +60,7 @@ The original level and textures are in the repository (`maps/`, `textures/`).
 | W / ↑, S / ↓ | Move forward / back |
 | A / ←, D / → | Strafe |
 | Space or right mouse button | Jump (pushes the player up while held) |
+| Left mouse button or F | Fire the shotgun (hold to keep firing) |
 | F8 | Toggle no-clip (fly through walls, no gravity) |
 | F5 | Toggle inverted Y for looking (mouse and touch share the setting) |
 | F6 | Toggle lighting: **Original** (per-vertex, flat, the 2011 look, default) or **Enhanced** (per-pixel with the level's smooth normals). A message shows the mode; natively the window title does. Most visible on curved objects such as the skull |
@@ -76,6 +77,7 @@ touch screen or the page is touched):
 |---|---|
 | Drag on the left half | Floating joystick: move and strafe |
 | Drag on the right half | Look |
+| FIRE | Fire the shotgun (hold to keep firing) |
 | JUMP | Jump while held |
 | INV Y | Toggle inverted Y (same setting as F5) |
 | LIGHT | Toggle Original / Enhanced lighting (same as F6) |
@@ -84,6 +86,14 @@ touch screen or the page is touched):
 The LIGHT, FLY and INV Y buttons light up while their mode is on, including when it was
 switched with the keyboard.
 | ⛶ | Fullscreen, locked to landscape where the browser allows it |
+
+**Shotgun** (added in the port). A double-barrelled shotgun fires 3 glowing balls per
+barrel, one barrel after the other, then reloads for 0.9 s. Each ball has a random
+colour and is a point light: it falls, bounces off the level and lights the walls,
+floor and gun around it. It fades out after 20 s; at most 16 balls exist at once. The
+colours show best with Enhanced lighting (F6).
+
+![Shotgun balls lighting the room: Original (left) and Enhanced (right)](images/shotgun-lights.jpg)
 
 **Engine settings** are compile-time constants at the top of `src/App.cpp`
 (resolution 640×480, FOV 67.5°, near/far 1/20000, windowed) and `src/Camera.cpp`

@@ -50,11 +50,26 @@ public:
 	void	DrawTransparentSurfaces(CScene * pScene);
 	void	AnimateObjects(CScene * pScene);
 
+	// extra point lights for this frame (the shotgun's balls and muzzle flash)
+	void	SetExtraLights(const std::vector<SLightParams> &lights) { m_ExtraLights = lights; }
+
+	// glowing balls: centre, radius, colour (emission); drawn with the opaque geometry
+	struct SBallGL
+	{
+		float	pos[3];
+		float	radius;
+		float	color[3];
+	};
+	void	DrawBalls(CScene * pScene, const std::vector<SBallGL> &balls);
+
+	// the double-barrelled shotgun in front of the camera (basis vectors are unit length)
+	void	DrawGun(CScene * pScene, const CVector &vPos, const CVector &vForward, const CVector &vRight, const CVector &vUp, float fRecoil);
+
 	// F6: original lighting (per-vertex, flat normals) or enhanced (per-pixel, smooth normals)
 	void	TogglePerPixelLighting() { m_bPerPixel = !m_bPerPixel; }
 	bool	IsPerPixelLighting() const { return m_bPerPixel; }
 
-private:
+public:
 	struct SVertexGL
 	{
 		float	px, py, pz;
@@ -63,6 +78,7 @@ private:
 		float	sx, sy, sz;		// smooth vertex normal from the level (enhanced look)
 	};
 
+private:
 	struct SMaterialGL
 	{
 		SMaterialParams	params;
@@ -98,6 +114,9 @@ private:
 	void	FillFace(CMesh * pMesh, int iGeom, int iFace, SVertexGL * pOut);
 	void	SetFrameUniforms(CScene * pScene, bool bTwoSided);
 	void	SetMaterialUniforms(int iMaterial);
+	void	SetMaterialDirect(const SMaterialParams &params, unsigned int uTexture);
+	void	BuildExtraMeshes();
+	void	DrawDynamic(const std::vector<SVertexGL> &vertices, int iFirst, int iCount);
 
 private:
 	unsigned int	m_uProgram;
@@ -110,6 +129,15 @@ private:
 	std::vector<SVertexGL>			m_TransVertices;	// rebuilt every frame in sorted order
 	std::vector<CVector>			m_GeomRotation;		// current animation angles per object (rotate smooth normals)
 	std::vector<bool>				m_GeomRotated;
+
+	std::vector<SLightParams>		m_ExtraLights;
+	std::vector<SVertexGL>			m_SphereMesh;		// unit sphere, centred on 0
+	std::vector<SVertexGL>			m_GunMesh;			// gun space: x right, y up, z forward
+	int								m_iGunMetalCount;	// the first vertices are metal, the rest wood
+	std::vector<SVertexGL>			m_DynVertices;
+	unsigned int					m_uDynVAO, m_uDynVBO;
+	int								m_iDynCapacity;		// vertices
+	unsigned int					m_uWhiteTexture;
 
 	float	m_fViewProj[16];
 	float	m_fView[16];

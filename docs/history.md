@@ -15,7 +15,9 @@ in the [work log](worklog.md).
 | `2e6c4a2` | 2026-12-07 | **Step 2.** Shader renderer for OpenGL 3.3 core and WebGL 2 that reproduces the original lighting (F6 per-pixel option), fixed transparent sort, light cap, material-ID wrap; `GLCompat.cpp` removed. Touch controls with autodetect, inverted Y for mouse and touch. GPL v2 `LICENSE`. All docs updated |
 | `ffc1bc1` | 2026-12-07 | GitHub Actions workflow that builds the web version and deploys it to GitHub Pages |
 | `4b18fcd` | 2026-12-07 | Log entries for the repository website link |
-| (this commit) | 2026-12-07 | LIGHT and FLY touch buttons (F6 / F8 on touch), keyboard and button states kept in step, this history page |
+| `7fda62a` | 2026-12-07 | LIGHT and FLY touch buttons (F6 / F8 on touch), keyboard and button states kept in step, this history page |
+| `51b5db1` | 2026-12-07 | Original / Enhanced lighting: the loader reads `*NODE_TM` and rotates the level's smooth normals into world space; Enhanced = per-pixel with smooth normals; mode message and window title; comparison image |
+| (this commit) | 2026-12-07 | Shotgun: glowing balls with physics that are point lights, gun model with recoil, FIRE touch button, 24 shader lights |
 
 To see the original code: `git show 328e265:src/DrawGL.cpp`, or compare it with the
 port: `git diff 328e265 -- src/`.

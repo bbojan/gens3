@@ -42,6 +42,7 @@
 #include <stddef.h>
 
 #define	MAX_TEXTURES 10000
+#define	MAX_SHADER_LIGHTS 24	// the level's lights (at most 8, as in the original) + extra lights
 extern unsigned int	g_iTexture[MAX_TEXTURES];
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -61,11 +62,11 @@ static const char * s_strShadeFunction =
 	"uniform int   u_perPixel;\n"
 	"uniform int   u_twoSided;\n"
 	"uniform int   u_lightCount;\n"
-	"uniform vec3  u_lightPos[8];\n"
-	"uniform vec3  u_lightAmb[8];\n"
-	"uniform vec3  u_lightDif[8];\n"
-	"uniform vec3  u_lightSpe[8];\n"
-	"uniform float u_lightQuad[8];\n"
+	"uniform vec3  u_lightPos[24];\n"
+	"uniform vec3  u_lightAmb[24];\n"
+	"uniform vec3  u_lightDif[24];\n"
+	"uniform vec3  u_lightSpe[24];\n"
+	"uniform float u_lightQuad[24];\n"
 	"uniform vec4  u_matAmb;\n"
 	"uniform vec4  u_matDif;\n"
 	"uniform vec4  u_matSpe;\n"
@@ -75,7 +76,7 @@ static const char * s_strShadeFunction =
 	"{\n"
 	"  vec3 V = normalize(u_cameraPos - P);\n"
 	"  vec3 c = u_matEmi.rgb;\n"
-	"  for (int i = 0; i < 8; i++)\n"
+	"  for (int i = 0; i < 24; i++)\n"
 	"  {\n"
 	"    if (i >= u_lightCount) break;\n"
 	"    vec3 Lv = u_lightPos[i] - P;\n"
@@ -180,6 +181,10 @@ CDrawGL::CDrawGL()
 , m_bPerPixel(false)
 , m_iBoundMaterial(-1)
 {
+	m_iGunMetalCount = 0;
+	m_uDynVAO = m_uDynVBO = 0;
+	m_iDynCapacity = 0;
+	m_uWhiteTexture = 0;
 	for (int i = 0; i < 16; i++) { m_fViewProj[i] = 0.0f; m_fView[i] = 0.0f; }
 }
 
@@ -436,6 +441,25 @@ bool CDrawGL::InitializeGL(CScene * pScene)
 	glBufferData(GL_ARRAY_BUFFER, m_TransVertices.size() * sizeof(SVertexGL), NULL, GL_STREAM_DRAW);
 	SetupVertexLayout();
 
+	BuildExtraMeshes();
+
+	// small buffer rewritten every frame for the balls and the gun
+	m_iDynCapacity = 16 * (int)m_SphereMesh.size() + (int)m_GunMesh.size();
+	glGenVertexArrays(1, &m_uDynVAO);
+	glBindVertexArray(m_uDynVAO);
+	glGenBuffers(1, &m_uDynVBO);
+	glBindBuffer(GL_ARRAY_BUFFER, m_uDynVBO);
+	glBufferData(GL_ARRAY_BUFFER, m_iDynCapacity * sizeof(SVertexGL), NULL, GL_STREAM_DRAW);
+	SetupVertexLayout();
+
+	// plain white texture for untextured objects (GL_MODULATE leaves the lit colour as is)
+	unsigned char white[4] = { 255, 255, 255, 255 };
+	glGenTextures(1, &m_uWhiteTexture);
+	glBindTexture(GL_TEXTURE_2D, m_uWhiteTexture);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
 	glBindVertexArray(0);
 
 	char strInfo[256];
@@ -452,6 +476,10 @@ void CDrawGL::DeinitializeGL()
 	if (m_uOpaqueVBO) glDeleteBuffers(1, &m_uOpaqueVBO);
 	if (m_uTransVBO) glDeleteBuffers(1, &m_uTransVBO);
 	if (m_uOpaqueVAO) glDeleteVertexArrays(1, &m_uOpaqueVAO);
+	if (m_uDynVBO) glDeleteBuffers(1, &m_uDynVBO);
+	if (m_uDynVAO) glDeleteVertexArrays(1, &m_uDynVAO);
+	if (m_uWhiteTexture) glDeleteTextures(1, &m_uWhiteTexture);
+	m_uDynVBO = m_uDynVAO = m_uWhiteTexture = 0;
 	if (m_uTransVAO) glDeleteVertexArrays(1, &m_uTransVAO);
 	if (m_uProgram) glDeleteProgram(m_uProgram);
 	m_uOpaqueVBO = m_uTransVBO = m_uOpaqueVAO = m_uTransVAO = m_uProgram = 0;
@@ -478,8 +506,11 @@ void CDrawGL::SetFrameUniforms(CScene * pScene, bool bTwoSided)
 	std::vector<SLightParams> lights;
 	GetLightParams(pScene, lights);
 
-	float pos[MAX_LIGHTS * 3] = {0}, amb[MAX_LIGHTS * 3] = {0}, dif[MAX_LIGHTS * 3] = {0}, spe[MAX_LIGHTS * 3] = {0};
-	float quad[MAX_LIGHTS] = {0};
+	for (size_t i = 0; i < m_ExtraLights.size() && lights.size() < MAX_SHADER_LIGHTS; i++)
+		lights.push_back(m_ExtraLights[i]);
+
+	float pos[MAX_SHADER_LIGHTS * 3] = {0}, amb[MAX_SHADER_LIGHTS * 3] = {0}, dif[MAX_SHADER_LIGHTS * 3] = {0}, spe[MAX_SHADER_LIGHTS * 3] = {0};
+	float quad[MAX_SHADER_LIGHTS] = {0};
 	for (size_t i = 0; i < lights.size(); i++)
 	{
 		for (int k = 0; k < 3; k++)
@@ -492,11 +523,11 @@ void CDrawGL::SetFrameUniforms(CScene * pScene, bool bTwoSided)
 		quad[i] = lights[i].quadratic;
 	}
 	glUniform1i(m_locLightCount, (int)lights.size());
-	glUniform3fv(m_locLightPos, MAX_LIGHTS, pos);
-	glUniform3fv(m_locLightAmb, MAX_LIGHTS, amb);
-	glUniform3fv(m_locLightDif, MAX_LIGHTS, dif);
-	glUniform3fv(m_locLightSpe, MAX_LIGHTS, spe);
-	glUniform1fv(m_locLightQuad, MAX_LIGHTS, quad);
+	glUniform3fv(m_locLightPos, MAX_SHADER_LIGHTS, pos);
+	glUniform3fv(m_locLightAmb, MAX_SHADER_LIGHTS, amb);
+	glUniform3fv(m_locLightDif, MAX_SHADER_LIGHTS, dif);
+	glUniform3fv(m_locLightSpe, MAX_SHADER_LIGHTS, spe);
+	glUniform1fv(m_locLightQuad, MAX_SHADER_LIGHTS, quad);
 
 	glActiveTexture(GL_TEXTURE0);
 	m_iBoundMaterial = -1;
@@ -645,4 +676,208 @@ void CDrawGL::AnimateObjects(CScene * pScene)
 			pLightObject->SetTmPos(pAnimObject->Animate(1.0f)[0]);
 		}
 	}
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// Shotgun: balls and gun (port addition)
+
+void CDrawGL::SetMaterialDirect(const SMaterialParams &params, unsigned int uTexture)
+{
+	glBindTexture(GL_TEXTURE_2D, uTexture);
+	glUniform4fv(m_locMatAmb, 1, params.ambient);
+	glUniform4fv(m_locMatDif, 1, params.diffuse);
+	glUniform4fv(m_locMatSpe, 1, params.specular);
+	glUniform4fv(m_locMatEmi, 1, params.emission);
+	glUniform1f(m_locMatShin, params.shininess);
+	m_iBoundMaterial = -1;	// the next scene material must be set again
+}
+
+// vertex with the same flat and smooth normal (the extra meshes have no facets to keep)
+static CDrawGL::SVertexGL MakeVertex(float px, float py, float pz, float nx, float ny, float nz)
+{
+	CDrawGL::SVertexGL v;
+	v.px = px; v.py = py; v.pz = pz;
+	v.nx = nx; v.ny = ny; v.nz = nz;
+	v.sx = nx; v.sy = ny; v.sz = nz;
+	v.u = 0.0f; v.v = 0.0f;
+	return v;
+}
+
+static void AddQuad(std::vector<CDrawGL::SVertexGL> &out, const float a[3], const float b[3], const float c[3], const float d[3], const float n[3])
+{
+	const float * corners[6] = { a, b, c, a, c, d };
+	for (int i = 0; i < 6; i++) out.push_back(MakeVertex(corners[i][0], corners[i][1], corners[i][2], n[0], n[1], n[2]));
+}
+
+static void AddBox(std::vector<CDrawGL::SVertexGL> &out, float x0, float y0, float z0, float x1, float y1, float z1)
+{
+	float p[8][3] = {
+		{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0},
+		{x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1} };
+	float nx0[3] = {-1, 0, 0}, nx1[3] = {1, 0, 0}, ny0[3] = {0, -1, 0}, ny1[3] = {0, 1, 0}, nz0[3] = {0, 0, -1}, nz1[3] = {0, 0, 1};
+	// counter-clockwise seen from outside
+	AddQuad(out, p[0], p[3], p[2], p[1], nz0);
+	AddQuad(out, p[4], p[5], p[6], p[7], nz1);
+	AddQuad(out, p[0], p[4], p[7], p[3], nx0);
+	AddQuad(out, p[1], p[2], p[6], p[5], nx1);
+	AddQuad(out, p[0], p[1], p[5], p[4], ny0);
+	AddQuad(out, p[3], p[7], p[6], p[2], ny1);
+}
+
+// tube along +z with an open front end (dark bore seen from the front comes from the cap ring)
+static void AddBarrel(std::vector<CDrawGL::SVertexGL> &out, float cx, float cy, float r, float z0, float z1)
+{
+	const int seg = 16;
+	for (int i = 0; i < seg; i++)
+	{
+		float a0 = 2.0f * PI * i / seg, a1 = 2.0f * PI * (i + 1) / seg;
+		float c0 = cos(a0), s0 = sin(a0), c1 = cos(a1), s1 = sin(a1);
+		CDrawGL::SVertexGL v[4] = {
+			MakeVertex(cx + r * c0, cy + r * s0, z0, c0, s0, 0), MakeVertex(cx + r * c1, cy + r * s1, z0, c1, s1, 0),
+			MakeVertex(cx + r * c1, cy + r * s1, z1, c1, s1, 0), MakeVertex(cx + r * c0, cy + r * s0, z1, c0, s0, 0) };
+		out.push_back(v[0]); out.push_back(v[1]); out.push_back(v[2]);
+		out.push_back(v[0]); out.push_back(v[2]); out.push_back(v[3]);
+
+		// front ring (muzzle), inner radius 60%
+		float ri = r * 0.6f;
+		CDrawGL::SVertexGL f[4] = {
+			MakeVertex(cx + r * c0, cy + r * s0, z1, 0, 0, 1), MakeVertex(cx + r * c1, cy + r * s1, z1, 0, 0, 1),
+			MakeVertex(cx + ri * c1, cy + ri * s1, z1, 0, 0, 1), MakeVertex(cx + ri * c0, cy + ri * s0, z1, 0, 0, 1) };
+		out.push_back(f[0]); out.push_back(f[1]); out.push_back(f[2]);
+		out.push_back(f[0]); out.push_back(f[2]); out.push_back(f[3]);
+	}
+}
+
+void CDrawGL::BuildExtraMeshes()
+{
+	// unit sphere
+	m_SphereMesh.clear();
+	const int rings = 8, segs = 12;
+	for (int r = 0; r < rings; r++)
+	{
+		float t0 = PI * r / rings, t1 = PI * (r + 1) / rings;
+		for (int s = 0; s < segs; s++)
+		{
+			float p0 = 2.0f * PI * s / segs, p1 = 2.0f * PI * (s + 1) / segs;
+			float q[4][3] = {
+				{ sin(t0) * cos(p0), cos(t0), sin(t0) * sin(p0) }, { sin(t1) * cos(p0), cos(t1), sin(t1) * sin(p0) },
+				{ sin(t1) * cos(p1), cos(t1), sin(t1) * sin(p1) }, { sin(t0) * cos(p1), cos(t0), sin(t0) * sin(p1) } };
+			int idx[6] = { 0, 2, 1, 0, 3, 2 };
+			for (int k = 0; k < 6; k++)
+				m_SphereMesh.push_back(MakeVertex(q[idx[k]][0], q[idx[k]][1], q[idx[k]][2], q[idx[k]][0], q[idx[k]][1], q[idx[k]][2]));
+		}
+	}
+
+	// double-barrelled shotgun: two barrels side by side on a receiver (metal), wooden forend
+	m_GunMesh.clear();
+	AddBarrel(m_GunMesh,  0.07f, 0.0f, 0.065f, -0.1f, 2.0f);
+	AddBarrel(m_GunMesh, -0.07f, 0.0f, 0.065f, -0.1f, 2.0f);
+	AddBox(m_GunMesh, -0.015f, 0.045f, 0.1f, 0.015f, 0.075f, 2.0f);		// rib between the barrels
+	AddBox(m_GunMesh, -0.15f, -0.12f, -0.5f, 0.15f, 0.08f, 0.0f);		// receiver
+	m_iGunMetalCount = (int)m_GunMesh.size();
+	AddBox(m_GunMesh, -0.12f, -0.16f, 0.15f, 0.12f, -0.05f, 1.1f);		// forend (wood)
+}
+
+void CDrawGL::DrawDynamic(const std::vector<SVertexGL> &vertices, int iFirst, int iCount)
+{
+	glDrawArrays(GL_TRIANGLES, iFirst, iCount);
+	(void)vertices;
+}
+
+void CDrawGL::DrawBalls(CScene * pScene, const std::vector<SBallGL> &balls)
+{
+	if (balls.empty() || !m_uDynVAO) return;
+	int n = std::min((int)balls.size(), 16);
+	int per = (int)m_SphereMesh.size();
+
+	m_DynVertices.resize(n * per);
+	for (int b = 0; b < n; b++)
+	{
+		const SBallGL &ball = balls[b];
+		for (int i = 0; i < per; i++)
+		{
+			SVertexGL v = m_SphereMesh[i];
+			v.px = ball.pos[0] + v.nx * ball.radius;
+			v.py = ball.pos[1] + v.ny * ball.radius;
+			v.pz = ball.pos[2] + v.nz * ball.radius;
+			m_DynVertices[b * per + i] = v;
+		}
+	}
+
+	SetFrameUniforms(pScene, false);
+	glBindVertexArray(m_uDynVAO);
+	glBindBuffer(GL_ARRAY_BUFFER, m_uDynVBO);
+	glBufferSubData(GL_ARRAY_BUFFER, 0, m_DynVertices.size() * sizeof(SVertexGL), &m_DynVertices[0]);
+
+	glDisable(GL_CULL_FACE);
+	for (int b = 0; b < n; b++)
+	{
+		// the ball is its own light: draw it with its colour as emission, nothing else
+		SMaterialParams mat;
+		for (int i = 0; i < 4; i++) { mat.ambient[i] = 0.0f; mat.diffuse[i] = 0.0f; mat.specular[i] = 0.0f; }
+		mat.diffuse[3] = 1.0f;
+		for (int i = 0; i < 3; i++) mat.emission[i] = 0.25f + 0.75f * balls[b].color[i];
+		mat.emission[3] = 1.0f;
+		mat.shininess = 0.0f;
+		SetMaterialDirect(mat, m_uWhiteTexture);
+		DrawDynamic(m_DynVertices, b * per, per);
+	}
+	glEnable(GL_CULL_FACE);
+	glBindVertexArray(0);
+}
+
+void CDrawGL::DrawGun(CScene * pScene, const CVector &vPos, const CVector &vForward, const CVector &vRight, const CVector &vUp, float fRecoil)
+{
+	if (!m_uDynVAO || m_GunMesh.empty()) return;
+
+	// gun origin in camera space (right, up, forward); recoil kicks it back and up
+	const float fScale = 0.75f;
+	float ox = 0.48f, oy = -0.5f + 0.06f * fRecoil, oz = 1.45f - 0.3f * fRecoil;
+	float fPitch = 0.12f * fRecoil;	// radians, muzzle up
+	float cp = cos(fPitch), sp = sin(fPitch);
+
+	m_DynVertices.resize(m_GunMesh.size());
+	for (size_t i = 0; i < m_GunMesh.size(); i++)
+	{
+		SVertexGL v = m_GunMesh[i];
+		// pitch around the x axis, then place in front of the camera
+		v.px *= fScale; v.py *= fScale; v.pz *= fScale;
+		float y = v.py * cp + v.pz * sp, z = -v.py * sp + v.pz * cp;
+		float ny = v.ny * cp + v.nz * sp, nz = -v.ny * sp + v.nz * cp;
+		float lx = v.px + ox, ly = y + oy, lz = z + oz;
+		v.px = vPos.x + vRight.x * lx + vUp.x * ly + vForward.x * lz;
+		v.py = vPos.y + vRight.y * lx + vUp.y * ly + vForward.y * lz;
+		v.pz = vPos.z + vRight.z * lx + vUp.z * ly + vForward.z * lz;
+		float wx = vRight.x * v.nx + vUp.x * ny + vForward.x * nz;
+		float wy = vRight.y * v.nx + vUp.y * ny + vForward.y * nz;
+		float wz = vRight.z * v.nx + vUp.z * ny + vForward.z * nz;
+		v.nx = v.sx = wx; v.ny = v.sy = wy; v.nz = v.sz = wz;
+		m_DynVertices[i] = v;
+	}
+
+	// drawn over the world, so it never sinks into a wall; gun space (right, up, forward)
+	// is mirrored compared with the world, which flips the winding, so no culling here
+	glClear(GL_DEPTH_BUFFER_BIT);
+	glDisable(GL_CULL_FACE);
+	SetFrameUniforms(pScene, false);
+	glBindVertexArray(m_uDynVAO);
+	glBindBuffer(GL_ARRAY_BUFFER, m_uDynVBO);
+	glBufferSubData(GL_ARRAY_BUFFER, 0, m_DynVertices.size() * sizeof(SVertexGL), &m_DynVertices[0]);
+
+	SMaterialParams metal;
+	float metalAmb[4] = { 0.25f, 0.27f, 0.30f, 1.0f }, metalDif[4] = { 0.30f, 0.32f, 0.36f, 1.0f }, metalSpe[4] = { 0.9f, 0.9f, 0.9f, 1.0f };
+	for (int i = 0; i < 4; i++) { metal.ambient[i] = metalAmb[i]; metal.diffuse[i] = metalDif[i]; metal.specular[i] = metalSpe[i]; metal.emission[i] = (i < 3) ? 0.03f : 1.0f; }
+	metal.shininess = 60.0f;
+	SetMaterialDirect(metal, m_uWhiteTexture);
+	DrawDynamic(m_DynVertices, 0, m_iGunMetalCount);
+
+	SMaterialParams wood;
+	float woodAmb[4] = { 0.30f, 0.17f, 0.08f, 1.0f }, woodDif[4] = { 0.50f, 0.28f, 0.12f, 1.0f }, woodSpe[4] = { 0.15f, 0.12f, 0.1f, 1.0f };
+	for (int i = 0; i < 4; i++) { wood.ambient[i] = woodAmb[i]; wood.diffuse[i] = woodDif[i]; wood.specular[i] = woodSpe[i]; wood.emission[i] = (i < 3) ? 0.03f : 1.0f; }
+	wood.shininess = 10.0f;
+	SetMaterialDirect(wood, m_uWhiteTexture);
+	DrawDynamic(m_DynVertices, m_iGunMetalCount, (int)m_GunMesh.size() - m_iGunMetalCount);
+
+	glEnable(GL_CULL_FACE);
+	glBindVertexArray(0);
 }
