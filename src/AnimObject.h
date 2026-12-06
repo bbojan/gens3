@@ -50,6 +50,7 @@ public:
 	int                     GetSceneObjIndex() const { return m_iSceneObjIndex; }
 
 	std::vector<CVertex>	Animate(float fSpeed);
+	CVertex					GetRotationAngles() const { return CVertex(cax, cay, caz); }	// radians, current
 
 private:
 	std::vector<CVertex>	m_VertexList;

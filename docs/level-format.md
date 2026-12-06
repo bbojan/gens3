@@ -54,7 +54,8 @@ has a radius of 2.5 units.
 | `*MESH_FACE_LIST {` | `A: B: C:` indices, `AB/BC/CA` edge flags, `*MESH_SMOOTHING`, `*MESH_MTLID`. Parsed by fixed token position, so the line layout must match Max's exporter exactly |
 | `*MESH_NUMTVERTEX`, `*MESH_TVERTLIST {` | UVW coordinates |
 | `*MESH_NUMTVFACES`, `*MESH_TFACELIST {` | Texture indices per face |
-| `*MESH_NORMALS {` | One `*MESH_FACENORMAL` + three `*MESH_VERTEXNORMAL` lines per face. Stored but not used |
+| `*NODE_TM` → `*TM_ROW0..2` | Rotation rows of a mesh's node, used to bring its normals into world space (the exporter writes normals in object space, but vertices in world space) |
+| `*MESH_NORMALS {` | One `*MESH_FACENORMAL` + three `*MESH_VERTEXNORMAL` lines per face. The original stored but never used them; the port uses the vertex normals for Enhanced lighting. Values written as NaN (`-1.#QNB`) fall back to the flat normal |
 | `*PROP_CASTSHADOW`, `*PROP_RECVSHADOW` | Stored, unused |
 | `*MATERIAL_REF` | Index into the material list. A missing tag means no material (default grey) |
 

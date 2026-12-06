@@ -36,7 +36,7 @@ class CMeshTFaceList;
 class CLightObject;
 class CAnimObject;
 
-static const int g_iGeneralASETagsCount = 56;
+static const int g_iGeneralASETagsCount = 59;
 static const std::string g_strGeneralASETags[g_iGeneralASETagsCount] = 
 {
 	"*SCENE_FILENAME ",
@@ -103,6 +103,10 @@ static const std::string g_strGeneralASETags[g_iGeneralASETagsCount] =
 	"}",
 
 	"*NODE_PARENT ",
+
+	"*TM_ROW0 ",
+	"*TM_ROW1 ",
+	"*TM_ROW2 ",
 };
 
 static const int g_iAnimateTagsCount = 2;
@@ -183,6 +187,11 @@ public:
 		eClosingBrace,
 
 		eNodeParent,
+
+		// rotation rows of a GEOMOBJECT's *NODE_TM (the mesh normals are stored in object space)
+		eTmRow0,
+		eTmRow1,
+		eTmRow2,
 	};
 
 	enum eCurrentObjectIndicator
@@ -242,4 +251,5 @@ private:
 	int			m_iLightObjectCount;
 	int			m_iCurrentObjectIndicator;
 	int			m_iAnimationObjectIndicator;
+	float		m_fNodeTM[3][3];		// rotation rows of the current GEOMOBJECT's *NODE_TM (ASE axes)
 };

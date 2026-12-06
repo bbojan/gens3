@@ -100,6 +100,7 @@ static const char * s_strVertexShader =
 	"in vec3 a_position;\n"
 	"in vec3 a_normal;\n"
 	"in vec2 a_texCoord;\n"
+	"in vec3 a_smoothNormal;\n"
 	"out vec3 v_position;\n"
 	"out vec3 v_normal;\n"
 	"out vec2 v_texCoord;\n"
@@ -108,7 +109,7 @@ static const char * s_strVertexShader =
 	"void main()\n"
 	"{\n"
 	"  v_position = a_position;\n"
-	"  v_normal = a_normal;\n"
+	"  v_normal = (u_perPixel != 0) ? a_smoothNormal : a_normal;\n"
 	"  v_texCoord = a_texCoord;\n"
 	"  if (u_perPixel == 0)\n"
 	"  {\n"
@@ -198,6 +199,7 @@ bool CDrawGL::CreateProgram()
 	glBindAttribLocation(m_uProgram, 0, "a_position");
 	glBindAttribLocation(m_uProgram, 1, "a_normal");
 	glBindAttribLocation(m_uProgram, 2, "a_texCoord");
+	glBindAttribLocation(m_uProgram, 3, "a_smoothNormal");
 	glLinkProgram(m_uProgram);
 	glDeleteShader(uVS);
 	glDeleteShader(uFS);
@@ -234,13 +236,15 @@ bool CDrawGL::CreateProgram()
 
 static void SetupVertexLayout()
 {
-	const GLsizei stride = 8 * sizeof(float);
+	const GLsizei stride = sizeof(float) * 11;
 	glEnableVertexAttribArray(0);
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (const void *)(0));
 	glEnableVertexAttribArray(1);
 	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (const void *)(3 * sizeof(float)));
 	glEnableVertexAttribArray(2);
 	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, (const void *)(6 * sizeof(float)));
+	glEnableVertexAttribArray(3);
+	glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, stride, (const void *)(8 * sizeof(float)));
 }
 
 // material table entry for (material, sub-material, opaque/transparent), shared between objects
@@ -263,8 +267,9 @@ int CDrawGL::AddMaterial(CScene * pScene, int iMatRef, int iSubMat, bool bAlpha)
 	return (int)m_Materials.size() - 1;
 }
 
-// the three vertices of one face: current positions, flat face normal, texture coordinates
-void CDrawGL::FillFace(CMesh * pMesh, int iFace, SVertexGL * pOut)
+// the three vertices of one face: current positions, flat face normal, texture coordinates,
+// and the smooth normals from the level (rotated like the object if it is animated)
+void CDrawGL::FillFace(CMesh * pMesh, int iGeom, int iFace, SVertexGL * pOut)
 {
 	CMeshFace meshFace = pMesh->GetMeshFace(iFace);
 	CMeshTface meshTFace = pMesh->GetMeshTFaceList()->GetMeshTFace(iFace);
@@ -275,8 +280,25 @@ void CDrawGL::FillFace(CMesh * pMesh, int iFace, SVertexGL * pOut)
 	// the original computed the same flat normal for all three vertices, every frame
 	CMeshVertexNormal n = CalculateNormal(v[0], v[1], v[2]);
 
+	bool bHasSmooth = iFace < pMesh->GetMeshNumNormals();
+	CMeshFaceNormal faceNormals;
+	if (bHasSmooth) faceNormals = pMesh->GetFaceNormal(iFace);
+	bool bRotated = iGeom < (int)m_GeomRotated.size() && m_GeomRotated[iGeom];
+
 	for (int k = 0; k < 3; k++)
 	{
+		// smooth normal; fall back to the flat one where the level's normal is missing
+		// (NaN in the file) or points away from the face
+		CVector s(n.x, n.y, n.z);
+		if (bHasSmooth)
+		{
+			CMeshVertexNormal vn = faceNormals.GetVertNormal(k);
+			CVector t(vn.x, vn.y, vn.z);
+			if (bRotated) t = RotatePointAroundPoint_Matrix(t, CVector(0.0f, 0.0f, 0.0f), m_GeomRotation[iGeom]);
+			if (t.x * n.x + t.y * n.y + t.z * n.z > 0.0f) s = t;
+		}
+		pOut[k].sx = s.x; pOut[k].sy = s.y; pOut[k].sz = s.z;
+
 		CTextureUVW uvw = pMesh->GetMeshTVertList()->GetMeshTVert(meshTFace.GetTVertIndex(k));
 		pOut[k].px = v[k].x; pOut[k].py = v[k].y; pOut[k].pz = v[k].z;
 		pOut[k].nx = n.x;    pOut[k].ny = n.y;    pOut[k].nz = n.z;
@@ -294,6 +316,9 @@ bool CDrawGL::InitializeGL(CScene * pScene)
 	glEnable(GL_CULL_FACE);					// Remove Back Face
 
 	if (!CreateProgram()) return false;
+
+	m_GeomRotation.assign(pScene->GetGeomObjectCount(), CVector(0.0f, 0.0f, 0.0f));
+	m_GeomRotated.assign(pScene->GetGeomObjectCount(), false);
 
 	// Sort every face into the opaque batches or the transparent list,
 	// using the same rules as the original renderer.
@@ -383,7 +408,7 @@ bool CDrawGL::InitializeGL(CScene * pScene)
 			for (size_t f = 0; f < facesByMaterial[g].size(); f++)
 			{
 				SVertexGL tri[3];
-				FillFace(pMesh, facesByMaterial[g][f], tri);
+				FillFace(pMesh, iGeom, facesByMaterial[g][f], tri);
 				vertices.push_back(tri[0]);
 				vertices.push_back(tri[1]);
 				vertices.push_back(tri[2]);
@@ -508,7 +533,7 @@ void CDrawGL::DrawNonTransparentSurfaces(CScene * pScene)
 		CMesh * pMesh = pScene->GetGeomObject(draw.geom)->GetMesh();
 		tmp.resize(draw.faces.size() * 3);
 		for (size_t f = 0; f < draw.faces.size(); f++)
-			FillFace(pMesh, draw.faces[f], &tmp[f * 3]);
+			FillFace(pMesh, draw.geom, draw.faces[f], &tmp[f * 3]);
 		glBufferSubData(GL_ARRAY_BUFFER, draw.first * sizeof(SVertexGL), tmp.size() * sizeof(SVertexGL), &tmp[0]);
 	}
 
@@ -559,7 +584,7 @@ void CDrawGL::DrawTransparentSurfaces(CScene * pScene)
 	for (int i = 0; i < n; i++)
 	{
 		const STransparentFace &tf = m_TransFaces[order[i].second];
-		FillFace(pScene->GetGeomObject(tf.geom)->GetMesh(), tf.face, &m_TransVertices[i * 3]);
+		FillFace(pScene->GetGeomObject(tf.geom)->GetMesh(), tf.geom, tf.face, &m_TransVertices[i * 3]);
 	}
 
 	glBindVertexArray(m_uTransVAO);
@@ -601,9 +626,18 @@ void CDrawGL::AnimateObjects(CScene * pScene)
 
 		if (pAnimObject->GetObjectType() == CAnimObject::eGeomObject)
 		{
-			CGeomObject * pGeomObject = pScene->GetGeomObject(pAnimObject->GetSceneObjIndex());
+			int iGeom = pAnimObject->GetSceneObjIndex();
+			CGeomObject * pGeomObject = pScene->GetGeomObject(iGeom);
 			CMesh * pMesh = pGeomObject->GetMesh();
 			pMesh->SetVertexList(pAnimObject->Animate(1.0f));
+
+			// remember the rotation so the smooth normals turn with the object
+			if (iGeom >= 0 && iGeom < (int)m_GeomRotated.size())
+			{
+				CVertex a = pAnimObject->GetRotationAngles();
+				m_GeomRotation[iGeom] = CVector(a.x, a.y, a.z);
+				m_GeomRotated[iGeom] = true;
+			}
 		}
 		else
 		{

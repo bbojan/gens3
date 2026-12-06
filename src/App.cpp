@@ -164,6 +164,21 @@ bool CApp::OnInit()
 
 	// capture the mouse for mouse-look (in the browser this asks for pointer lock on the next click)
 #ifndef __EMSCRIPTEN__
+	// more debug aids for screenshots: GENS3_LIGHTING=enhanced starts in enhanced lighting;
+	// GENS3_CAMERA="px py pz vx vy vz" places the camera (position, look-at point) with no-clip on
+	if (getenv("GENS3_LIGHTING") && std::string(getenv("GENS3_LIGHTING")) == "enhanced")
+		m_DrawGL.TogglePerPixelLighting();
+	if (getenv("GENS3_CAMERA"))
+	{
+		float c[6];
+		if (sscanf(getenv("GENS3_CAMERA"), "%f %f %f %f %f %f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5]) == 6)
+		{
+			m_Camera.SetPositionVector(c[0], c[1], c[2]);
+			m_Camera.SetViewVector(c[3], c[4], c[5]);
+			m_Camera.Update(0, 0, NULL, 0.0f);
+			CCamera::SetNoClip(true);
+		}
+	}
 	g_pScreenshotFile = getenv("GENS3_SCREENSHOT");
 	if (!g_pScreenshotFile)
 #endif
@@ -241,6 +256,18 @@ EMSCRIPTEN_KEEPALIVE int gens3_get_noclip()
 }
 #endif
 
+void CApp::TogglePerPixelLighting()
+{
+	m_DrawGL.TogglePerPixelLighting();
+	bool bEnhanced = m_DrawGL.IsPerPixelLighting();
+	WriteToLog(bEnhanced ? "Lighting: enhanced (per-pixel, smooth normals)\n" : "Lighting: original (per-vertex, flat)\n");
+
+	// show the mode in the window title right away (the FPS update keeps it there)
+	std::string strTitle(appTitle);
+	strTitle += bEnhanced ? "   Lighting: Enhanced" : "   Lighting: Original";
+	SDL_SetWindowTitle(m_pWindow, strTitle.c_str());
+}
+
 void CApp::ToggleFullScreen()
 {
 	bFullScreen = !bFullScreen;
@@ -302,9 +329,8 @@ void CApp::OnEvent(SDL_Event* pEvent)
 					ToggleFullScreen();
 					break;
 
-				case SDLK_F6:		// toggle per-vertex (original) / per-pixel lighting
-					m_DrawGL.TogglePerPixelLighting();
-					WriteToLog(m_DrawGL.IsPerPixelLighting() ? "Lighting: per-pixel\n" : "Lighting: per-vertex (original)\n");
+				case SDLK_F6:		// toggle original (per-vertex, flat) / enhanced (per-pixel, smooth) lighting
+					TogglePerPixelLighting();
 					break;
 			}
 			break;
@@ -407,6 +433,7 @@ void CApp::CalculateFrameRate()
 		snprintf(strFrameRate, sizeof(strFrameRate), "   FPS: %d", int(framesPerSecond));
 		std::string strTitle(appTitle);
 		strTitle += strFrameRate;
+		strTitle += m_DrawGL.IsPerPixelLighting() ? "   Lighting: Enhanced" : "   Lighting: Original";
 		SDL_SetWindowTitle(m_pWindow, strTitle.c_str());
 		framesPerSecond = 0.0f;
 	}

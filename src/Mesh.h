@@ -63,6 +63,7 @@ public:
 	CMeshFaceNormal			GetFaceNormal(int nPos) const { return m_MeshNormals[nPos]; }
 	int				GetMeshNumVertex() const { return m_nMeshNumVertex; }
 	int				GetMeshNumFaces() const { return m_nMeshNumFaces; }
+	int				GetMeshNumNormals() const { return (int)m_MeshNormals.size(); }
 
 private:
 	std::vector<CVertex>		m_MeshVertexList;

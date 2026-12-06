@@ -62,7 +62,7 @@ The original level and textures are in the repository (`maps/`, `textures/`).
 | Space or right mouse button | Jump (pushes the player up while held) |
 | F8 | Toggle no-clip (fly through walls, no gravity) |
 | F5 | Toggle inverted Y for looking (mouse and touch share the setting) |
-| F6 | Toggle lighting: per-vertex (the original look, default) or per-pixel. The difference is subtle: it shows near lights and on large faces, where per-pixel gives smoother falloff and sharper highlights |
+| F6 | Toggle lighting: **Original** (per-vertex, flat, the 2011 look, default) or **Enhanced** (per-pixel with the level's smooth normals). A message shows the mode; natively the window title does. Most visible on curved objects such as the skull |
 | F12 | Toggle fullscreen |
 | Esc | Quit (native); release the mouse (browser) |
 
@@ -78,7 +78,7 @@ touch screen or the page is touched):
 | Drag on the right half | Look |
 | JUMP | Jump while held |
 | INV Y | Toggle inverted Y (same setting as F5) |
-| LIGHT | Toggle per-pixel lighting (same as F6) |
+| LIGHT | Toggle Original / Enhanced lighting (same as F6) |
 | FLY | Toggle no-clip (same as F8); the joystick then moves where you look, up and down included |
 
 The LIGHT, FLY and INV Y buttons light up while their mode is on, including when it was

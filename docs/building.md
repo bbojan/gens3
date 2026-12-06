@@ -45,7 +45,7 @@ Changes made for the port:
 | Renderer | Fixed-function immediate mode → vertex buffers and one shader pair that reproduces the original lighting (`DrawGL.cpp`, `Lighting.cpp`). `GLCompat.cpp`, the stand-ins for Emscripten's GL emulation, was removed |
 | Touch | `web/shell.html` drives exported functions (`gens3_touch_move`, `gens3_touch_look`, `gens3_touch_jump`, `gens3_set_invert_y`, `gens3_get_invert_y`, `gens3_toggle_lighting`, `gens3_get_lighting`, `gens3_set_noclip`, `gens3_get_noclip`) |
 | Headers | `<SDL/SDL.h>` → `<SDL.h>`. GL headers as in the table above |
-| Debug | `GENS3_SCREENSHOT=out.ppm ./build/native/gens3` renders for 2 s without grabbing the mouse, saves the frame and quits |
+| Debug | `GENS3_SCREENSHOT=out.ppm ./build/native/gens3` renders for 2 s without grabbing the mouse, saves the frame and quits. With it, `GENS3_LIGHTING=enhanced` starts in Enhanced lighting and `GENS3_CAMERA="px py pz vx vy vz"` sets the camera position and look-at point (no-clip on). Example: `GENS3_CAMERA="-4 -2 -33 -9.1 -2.8 -42"` looks at the skull |
 
 ## GitHub Pages
 

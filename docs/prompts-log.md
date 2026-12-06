@@ -36,3 +36,7 @@ The user's requests to Claude in this project, word for word, oldest first.
 | 30 | 2026-12-07 | are we missing f6 f8 in touch |
 | 31 | 2026-12-07 | document all commit build |
 | 32 | 2026-12-07 | is f6 working per pixel and per vertext ? |
+| 33 | 2026-12-07 | make f6 difference more visible ? question what does this entail ? |
+| 34 | 2026-12-07 | do A + B to have option to choose on desktop /. mobile |
+| 35 | 2026-12-07 | after all this try to add a double barrel shotgun that shoots balls in random colors that are light sources and they bounce in the world with physics and we see the lighting effects |
+| 36 | 2026-12-07 | have a touch shot button |

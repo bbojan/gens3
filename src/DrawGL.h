@@ -32,6 +32,8 @@ class CMesh;
 // It reproduces the original fixed-function look: flat per-face normals, positional
 // lights with quadratic attenuation, local-viewer specular, GL_MODULATE texturing,
 // and a back-to-front sorted, blended, two-sided pass for transparent faces.
+// F6 switches to the "enhanced" mode: per-pixel lighting with the smooth vertex normals
+// exported from 3ds Max (smoothing groups), which the original ignored.
 class CDrawGL
 {
 public:
@@ -48,7 +50,7 @@ public:
 	void	DrawTransparentSurfaces(CScene * pScene);
 	void	AnimateObjects(CScene * pScene);
 
-	// F6: per-vertex lighting (the original look) or per-pixel lighting (smoother)
+	// F6: original lighting (per-vertex, flat normals) or enhanced (per-pixel, smooth normals)
 	void	TogglePerPixelLighting() { m_bPerPixel = !m_bPerPixel; }
 	bool	IsPerPixelLighting() const { return m_bPerPixel; }
 
@@ -56,8 +58,9 @@ private:
 	struct SVertexGL
 	{
 		float	px, py, pz;
-		float	nx, ny, nz;
+		float	nx, ny, nz;		// flat face normal (original look)
 		float	u, v;
+		float	sx, sy, sz;		// smooth vertex normal from the level (enhanced look)
 	};
 
 	struct SMaterialGL
@@ -92,7 +95,7 @@ private:
 
 	bool	CreateProgram();
 	int		AddMaterial(CScene * pScene, int iMatRef, int iSubMat, bool bAlpha);
-	void	FillFace(CMesh * pMesh, int iFace, SVertexGL * pOut);
+	void	FillFace(CMesh * pMesh, int iGeom, int iFace, SVertexGL * pOut);
 	void	SetFrameUniforms(CScene * pScene, bool bTwoSided);
 	void	SetMaterialUniforms(int iMaterial);
 
@@ -105,6 +108,8 @@ private:
 	std::vector<SGeomDraw>			m_OpaqueGeoms;
 	std::vector<STransparentFace>	m_TransFaces;
 	std::vector<SVertexGL>			m_TransVertices;	// rebuilt every frame in sorted order
+	std::vector<CVector>			m_GeomRotation;		// current animation angles per object (rotate smooth normals)
+	std::vector<bool>				m_GeomRotated;
 
 	float	m_fViewProj[16];
 	float	m_fView[16];

@@ -51,7 +51,10 @@ enabled lights, so the original code runs it without hitting the crash bugs belo
   magnification.~~ Fixed in the SDL2 port (now `GL_LINEAR`).
 - UV offset and tiling from the ASE file are parsed but never applied.
 - ASE normals and smoothing groups are ignored. All lighting is flat per face. The
-  port keeps this, to look like the original.
+  port keeps this in Original lighting, and uses them in Enhanced lighting (F6).
+- The level has 303 vertex normals written as NaN (`-1.#QNB`) by the 2009 exporter, in
+  8 objects, and 357 that point away from their face. Enhanced lighting uses the flat
+  normal for those.
 - ~~Animation steps are per frame, not per second. Speed depends on the frame
   rate.~~ Fixed: animation, movement and gravity run in fixed 30 ms steps.
 - Jump has no impulse: holding Space pushes the player up 0.33 units per step until

@@ -54,6 +54,27 @@ in [prompts-log.md](prompts-log.md).
   GitHub Actions.
 - Set the repository's website (About box) to <https://bbojan.github.io/gens3/>.
 
+### Original / Enhanced lighting (F6)
+- The user asked to make F6 more visible. Chose: an on-screen indicator, plus an
+  **Enhanced** mode that uses the level's smooth normals with per-pixel lighting.
+  **Original** (per-vertex, flat) stays the default.
+- Found that the ASE exporter writes normals in object space while vertices are in
+  world space: rotating normals by each object's `*NODE_TM` rows makes all 7,965 face
+  normals match the geometry (without it, 6,496 didn't). The loader now reads
+  `*TM_ROW0..2` and transforms the normals. 303 normals are NaN (`-1.#QNB`) in the
+  file; they and 357 back-facing ones fall back to the flat normal.
+- Smooth normals are a 4th vertex attribute; animated objects rotate them by their
+  current animation angles (`CAnimObject::GetRotationAngles`).
+- Indicator: the page shows "Lighting: Original / Enhanced" (and "No-clip: on/off")
+  for 1.6 s, on desktop and touch; the native window title shows the mode.
+- Debug aids for native screenshots: `GENS3_LIGHTING=enhanced`, `GENS3_CAMERA`.
+- **Verified:** native screenshots of the rotating skull show facets in Original and
+  smooth shading in Enhanced (`docs/images/lighting-original-vs-enhanced.jpg`), with no
+  shading errors while it rotates. Web: LIGHT switches the mode, the message and title
+  update, no console errors. Both builds have no warnings.
+- Most of the level is flat boxes, so Enhanced mainly changes curved objects; the
+  skull holds 2,280 of the level's smooth normals.
+
 ### LIGHT and FLY touch buttons
 - Touch had no way to reach F6 (lighting) or F8 (no-clip). Added LIGHT and FLY buttons
   next to INV Y, and the exported functions `gens3_toggle_lighting`,

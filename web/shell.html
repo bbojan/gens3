@@ -50,6 +50,10 @@
             display: none; pointer-events: none; white-space: nowrap; font-size: 13px;
             background: rgba(0,0,0,.8); border: 1px solid #30363d; border-radius: 8px; padding: 6px 12px; }
   @media (orientation: portrait) { body.touch #rotate.show { display: flex; } }
+  #toast { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5;
+           padding: 8px 14px; border-radius: 8px; background: rgba(13,17,23,.8); color: #e6edf3; font-size: 14px;
+           pointer-events: none; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #toast.show { opacity: 1; }
 </style>
 </head>
 <body>
@@ -61,7 +65,7 @@
     <div class="tbtn" id="btn-jump">JUMP</div>
     <div class="tbtn" id="btn-full" title="Fullscreen">⛶</div>
     <div class="tbtn" id="btn-invert" title="Invert vertical look">INV Y</div>
-    <div class="tbtn" id="btn-light" title="Per-pixel lighting (F6)">LIGHT</div>
+    <div class="tbtn" id="btn-light" title="Enhanced lighting: per-pixel, smooth normals (F6)">LIGHT</div>
     <div class="tbtn" id="btn-fly" title="No-clip: fly through walls (F8)">FLY</div>
   </div>
 
@@ -71,10 +75,10 @@
     <div class="hint mouse-only">
       Click to play · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · mouse look ·
       <kbd>Space</kbd> jump · <kbd>F8</kbd> no-clip · <kbd>F5</kbd> invert Y ·
-      <kbd>F6</kbd> lighting · <kbd>F12</kbd> fullscreen · <kbd>Esc</kbd> release mouse
+      <kbd>F6</kbd> original / enhanced lighting · <kbd>F12</kbd> fullscreen · <kbd>Esc</kbd> release mouse
     </div>
     <div class="hint touch-only">
-      Left side: drag to move · Right side: drag to look · JUMP button to jump · INV Y inverts looking up/down · LIGHT per-pixel lighting · FLY no-clip
+      Left side: drag to move · Right side: drag to look · JUMP button to jump · INV Y inverts looking up/down · LIGHT enhanced lighting · FLY no-clip
     </div>
     <div class="credit touch-only">
       Gens3 3D Engine by <strong>Dimitar Vangelovski</strong> (2009–2011) · GNU GPL v2 ·
@@ -84,6 +88,7 @@
   </div>
 
   <div id="rotate">Turn your phone sideways for the best view.</div>
+  <div id="toast"></div>
 </div>
 <footer>
   Gens3 3D Engine by <strong>Dimitar Vangelovski</strong> (2009–2011): engine, level and textures.
@@ -121,11 +126,27 @@
     try { localStorage.setItem(INVERT_KEY, on ? '1' : '0'); } catch (e) {}
     document.getElementById('btn-invert').classList.toggle('on', on);
   }
-  // LIGHT / FLY buttons show the engine's per-pixel lighting (F6) and no-clip (F8) state
+  // short message at the bottom of the game (mode changes, desktop and touch)
+  var toastTimer = null;
+  function toast(text) {
+    var el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1600);
+  }
+  // LIGHT / FLY buttons show the engine's lighting (F6) and no-clip (F8) state;
+  // a change is also announced with a message
+  var lastLight = null, lastFly = null;
   function syncModes() {
     if (!ready || !Module._gens3_get_lighting) return;
-    document.getElementById('btn-light').classList.toggle('on', Module._gens3_get_lighting() === 1);
-    document.getElementById('btn-fly').classList.toggle('on', Module._gens3_get_noclip() === 1);
+    var light = Module._gens3_get_lighting() === 1, fly = Module._gens3_get_noclip() === 1;
+    document.getElementById('btn-light').classList.toggle('on', light);
+    document.getElementById('btn-fly').classList.toggle('on', fly);
+    if (lastLight !== null && light !== lastLight)
+      toast(light ? 'Lighting: Enhanced (per-pixel, smooth)' : 'Lighting: Original (per-vertex, flat)');
+    if (lastFly !== null && fly !== lastFly) toast(fly ? 'No-clip: on' : 'No-clip: off');
+    lastLight = light; lastFly = fly;
   }
   function savedInvert() { try { return localStorage.getItem(INVERT_KEY) === '1'; } catch (e) { return false; } }
 
@@ -257,7 +278,7 @@
     printErr: function (t) { console.warn(t); },
     setStatus: function (t) { if (!ready) statusEl.textContent = t || 'Loading…'; },
     onRuntimeInitialized: function () { ready = true; statusEl.textContent = touchMode ? 'Tap to play' : 'Click to play'; },
-    postRun: [function () { setInvert(savedInvert()); }]	// restore the saved invert-Y choice
+    postRun: [function () { setInvert(savedInvert()); syncModes(); }]	// restore the saved invert-Y choice
   };
   window.addEventListener('error', function (e) { statusEl.textContent = 'Error: ' + e.message; });
 </script>

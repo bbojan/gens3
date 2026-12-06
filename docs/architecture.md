@@ -115,17 +115,27 @@ The original renderer used fixed-function OpenGL in immediate mode: one
 one shader pair that computes the same result. A native screenshot from the new
 renderer differs from the old one by 0.00/255 on average (at most 1/255).
 
-- **Vertex data:** position, normal and UV (8 floats per vertex). All opaque
+- **Vertex data:** position, flat normal, UV and smooth normal (11 floats per vertex). All opaque
   triangles go into one vertex buffer, grouped by object and material, and each group
   is one `glDrawArrays` call. Animated objects re-upload their range with
   `glBufferSubData` after each simulation step.
-- **Normals** are calculated from each triangle's own vertices, so all shading is flat
-  per face, as in the original. The normals and smoothing groups in the ASE file are
-  ignored. Degenerate triangles get a zero normal instead of a division by zero.
+- **Flat normals** are calculated from each triangle's own vertices, as in the
+  original. Degenerate triangles get a zero normal instead of a division by zero.
+- **Smooth normals** come from the level's `*MESH_NORMALS` (3ds Max smoothing groups),
+  which the original ignored. The loader rotates them into world space with the
+  object's `*NODE_TM`. Animated objects rotate them by the object's current angles
+  each step. Where a level normal is missing (NaN in the file) or points away from its
+  face, the flat normal is used.
 - **Lighting** is the fixed-function formula: emission + Σ attenuation × (ambient +
   diffuse + specular) over the lights, with a local viewer, clamped, then multiplied by
-  the texture (`GL_MODULATE`). By default it runs per vertex (Gouraud), like the
-  original; F6 switches to per-pixel lighting.
+  the texture (`GL_MODULATE`). Two modes, switched with F6 (or the LIGHT button):
+  - **Original** (default): per-vertex (Gouraud) with flat normals, matching the 2011
+    renderer.
+  - **Enhanced**: per-pixel with smooth normals. Curved objects (the skull, some
+    pipes) shade smoothly instead of showing facets; flat walls gain smoother light
+    falloff near lights.
+
+  ![Original (left) and Enhanced (right) lighting on the rotating skull](images/lighting-original-vs-enhanced.jpg)
 - Material and light values are converted as before: Ambient, diffuse and specular come from the
   ASE colours. Specular is multiplied by `SHINESTRENGTH × 100` (×1 for transparent
   materials), shininess is `SHINE × 128`, and `SELFILLUM` becomes emission. A material

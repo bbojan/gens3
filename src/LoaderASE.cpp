@@ -57,6 +57,37 @@ CLoaderASE::CLoaderASE()
 	m_iLightObjectCount = 0;
 	m_iCurrentObjectIndicator = CLoaderASE::eUndefinedInd;
 	m_iAnimationObjectIndicator = CLoaderASE::eAnimUnknownTag;
+
+	for (int r = 0; r < 3; r++)
+		for (int c = 0; c < 3; c++)
+			m_fNodeTM[r][c] = (r == c) ? 1.0f : 0.0f;
+}
+
+// A *MESH_FACENORMAL / *MESH_VERTEXNORMAL line: "<tag> <index> <x> <y> <z>".
+// The exporter writes normals in object space, so rotate them by the node's *NODE_TM rows
+// into world space (like the vertices), then remap the axes as the vertices are remapped
+// (engine x, y, z = ASE y, z, x). Values the exporter wrote as NaN ("-1.#QNB") become a
+// zero normal, which the renderer replaces with the flat face normal.
+static CMeshVertexNormal ReadNormal(const std::vector<std::string> &strTokens, const float tm[3][3])
+{
+	if (strTokens.size() < 5) return CMeshVertexNormal(0, 0.0f, 0.0f, 0.0f);
+
+	int iIndex = atoi(strTokens[1].c_str());
+	float n[3];
+	for (int i = 0; i < 3; i++)
+	{
+		if (strTokens[2 + i].find('#') != std::string::npos) return CMeshVertexNormal(iIndex, 0.0f, 0.0f, 0.0f);
+		n[i] = (float)atof(strTokens[2 + i].c_str());
+	}
+
+	float w[3];
+	for (int j = 0; j < 3; j++)
+		w[j] = n[0] * tm[0][j] + n[1] * tm[1][j] + n[2] * tm[2][j];
+
+	float fLen = sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+	if (!(fLen > 1e-6f)) return CMeshVertexNormal(iIndex, 0.0f, 0.0f, 0.0f);
+
+	return CMeshVertexNormal(iIndex, w[1] / fLen, w[2] / fLen, w[0] / fLen);
 }
 
 CLoaderASE::~CLoaderASE()
@@ -222,7 +253,8 @@ void CLoaderASE::ParseFile()
         {
             ReadLine(strLine);
 
-            switch (CheckTags(strLine))
+            const int iTag = CheckTags(strLine);
+            switch (iTag)
             {
                 case CLoaderASE::eUnknownTag:
                     {
@@ -490,6 +522,26 @@ void CLoaderASE::ParseFile()
                         m_theStack.push('{');
                         m_iCurrentObjectIndicator = CLoaderASE::eGeomObjectInd;
                         m_iAnimationObjectIndicator = CLoaderASE::eAnimUnknownTag;
+                        for (int r = 0; r < 3; r++)
+                            for (int c = 0; c < 3; c++)
+                                m_fNodeTM[r][c] = (r == c) ? 1.0f : 0.0f;
+                        break;
+                    }
+                case CLoaderASE::eTmRow0:
+                case CLoaderASE::eTmRow1:
+                case CLoaderASE::eTmRow2:
+                    {
+                        if (m_iCurrentObjectIndicator != CLoaderASE::eGeomObjectInd) // only meshes need it
+                            break;
+
+                        int iRow = iTag - CLoaderASE::eTmRow0;
+                        float r0 = 0.0f, r1 = 0.0f, r2 = 0.0f;
+                        if (::sscanf(strLine.c_str(), "%f %f %f", &r0, &r1, &r2) == 3)
+                        {
+                            m_fNodeTM[iRow][0] = r0;
+                            m_fNodeTM[iRow][1] = r1;
+                            m_fNodeTM[iRow][2] = r2;
+                        }
                         break;
                     }
                 case CLoaderASE::eNodeName:
@@ -723,10 +775,11 @@ void CLoaderASE::ParseFile()
                             ReadLine(strLine);
                             ParseLine(const_cast<char *>(strLine.c_str()), "\t\n ", strTokens4);
 
-                            m_pMesh->InsertFaceNormal(CMeshFaceNormal(atoi(strTokens1[1].c_str()), atof(strTokens1[3].c_str()), atof(strTokens1[4].c_str()), atof(strTokens1[2].c_str()),
-                                                                        CMeshVertexNormal(atoi(strTokens2[1].c_str()), atof(strTokens2[3].c_str()), atof(strTokens2[4].c_str()), atof(strTokens2[2].c_str())),
-                                                                        CMeshVertexNormal(atoi(strTokens3[1].c_str()), atof(strTokens3[3].c_str()), atof(strTokens3[4].c_str()), atof(strTokens3[2].c_str())),
-                                                                        CMeshVertexNormal(atoi(strTokens4[1].c_str()), atof(strTokens4[3].c_str()), atof(strTokens4[4].c_str()), atof(strTokens4[2].c_str()))));
+                            CMeshVertexNormal faceNormal = ReadNormal(strTokens1, m_fNodeTM);
+                            m_pMesh->InsertFaceNormal(CMeshFaceNormal(atoi(strTokens1[1].c_str()), faceNormal.x, faceNormal.y, faceNormal.z,
+                                                                        ReadNormal(strTokens2, m_fNodeTM),
+                                                                        ReadNormal(strTokens3, m_fNodeTM),
+                                                                        ReadNormal(strTokens4, m_fNodeTM)));
                             strTokens1.clear();
                             strTokens2.clear();
                             strTokens3.clear();
