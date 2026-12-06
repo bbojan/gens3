@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configurationDescriptor version="79">
+  <logicalFolder name="root" displayName="root" projectFiles="true" kind="ROOT">
+    <logicalFolder name="HeaderFiles"
+                   displayName="Header Files"
+                   projectFiles="true">
+      <itemPath>src/3DMath.h</itemPath>
+      <itemPath>src/AnimObject.h</itemPath>
+      <itemPath>src/App.h</itemPath>
+      <itemPath>src/Camera.h</itemPath>
+      <itemPath>src/ColorRGB.h</itemPath>
+      <itemPath>src/DrawGL.h</itemPath>
+      <itemPath>src/GeomObject.h</itemPath>
+      <itemPath>src/ImageGL.h</itemPath>
+      <itemPath>src/LightObject.h</itemPath>
+      <itemPath>src/Lighting.h</itemPath>
+      <itemPath>src/LoaderASE.h</itemPath>
+      <itemPath>src/MapDiffuse.h</itemPath>
+      <itemPath>src/Material.h</itemPath>
+      <itemPath>src/Mesh.h</itemPath>
+      <itemPath>src/MeshFace.h</itemPath>
+      <itemPath>src/MeshFaceNormal.h</itemPath>
+      <itemPath>src/MeshTFaceList.h</itemPath>
+      <itemPath>src/MeshTVertList.h</itemPath>
+      <itemPath>src/MeshTface.h</itemPath>
+      <itemPath>src/MeshVertexNormal.h</itemPath>
+      <itemPath>src/Scene.h</itemPath>
+      <itemPath>src/SubMaterial.h</itemPath>
+      <itemPath>src/TextureUVW.h</itemPath>
+      <itemPath>src/Triangle.h</itemPath>
+      <itemPath>src/Vertex.h</itemPath>
+      <itemPath>src/common.h</itemPath>
+    </logicalFolder>
+    <logicalFolder name="ResourceFiles"
+                   displayName="Resource Files"
+                   projectFiles="true">
+    </logicalFolder>
+    <logicalFolder name="SourceFiles"
+                   displayName="Source Files"
+                   projectFiles="true">
+      <itemPath>src/3DMath.cpp</itemPath>
+      <itemPath>src/AnimObject.cpp</itemPath>
+      <itemPath>src/App.cpp</itemPath>
+      <itemPath>src/Camera.cpp</itemPath>
+      <itemPath>src/ColorRGB.cpp</itemPath>
+      <itemPath>src/DrawGL.cpp</itemPath>
+      <itemPath>src/GeomObject.cpp</itemPath>
+      <itemPath>src/ImageGL.cpp</itemPath>
+      <itemPath>src/LightObject.cpp</itemPath>
+      <itemPath>src/Lighting.cpp</itemPath>
+      <itemPath>src/LoaderASE.cpp</itemPath>
+      <itemPath>src/MapDiffuse.cpp</itemPath>
+      <itemPath>src/Material.cpp</itemPath>
+      <itemPath>src/Mesh.cpp</itemPath>
+      <itemPath>src/MeshFace.cpp</itemPath>
+      <itemPath>src/MeshFaceNormal.cpp</itemPath>
+      <itemPath>src/MeshTFaceList.cpp</itemPath>
+      <itemPath>src/MeshTVertList.cpp</itemPath>
+      <itemPath>src/MeshTface.cpp</itemPath>
+      <itemPath>src/MeshVertexNormal.cpp</itemPath>
+      <itemPath>src/Scene.cpp</itemPath>
+      <itemPath>src/SubMaterial.cpp</itemPath>
+      <itemPath>src/TextureUVW.cpp</itemPath>
+      <itemPath>src/Triangle.cpp</itemPath>
+      <itemPath>src/Vertex.cpp</itemPath>
+    </logicalFolder>
+    <logicalFolder name="TestFiles"
+                   displayName="Test Files"
+                   projectFiles="false"
+                   kind="TEST_LOGICAL_FOLDER">
+    </logicalFolder>
+    <logicalFolder name="ExternalFiles"
+                   displayName="Important Files"
+                   projectFiles="false"
+                   kind="IMPORTANT_FILES_FOLDER">
+      <itemPath>Makefile</itemPath>
+    </logicalFolder>
+  </logicalFolder>
+  <sourceRootList>
+    <Elem>.</Elem>
+  </sourceRootList>
+  <projectmakefile>Makefile</projectmakefile>
+  <confs>
+    <conf name="Debug" type="1">
+      <toolsSet>
+        <remote-sources-mode>LOCAL_SOURCES</remote-sources-mode>
+        <compilerSet>default</compilerSet>
+      </toolsSet>
+      <compileType>
+        <cTool>
+          <warningLevel>2</warningLevel>
+        </cTool>
+        <ccTool>
+          <warningLevel>2</warningLevel>
+        </ccTool>
+        <linkerTool>
+          <commandLine>-lSDL -lGL -lGLU</commandLine>
+        </linkerTool>
+      </compileType>
+    </conf>
+    <conf name="Release" type="1">
+      <toolsSet>
+        <remote-sources-mode>LOCAL_SOURCES</remote-sources-mode>
+        <compilerSet>default</compilerSet>
+      </toolsSet>
+      <compileType>
+        <cTool>
+          <developmentMode>5</developmentMode>
+        </cTool>
+        <ccTool>
+          <developmentMode>5</developmentMode>
+        </ccTool>
+        <fortranCompilerTool>
+          <developmentMode>5</developmentMode>
+        </fortranCompilerTool>
+        <asmTool>
+          <developmentMode>5</developmentMode>
+        </asmTool>
+        <linkerTool>
+          <commandLine>-lSDL -lGL -lGLU</commandLine>
+        </linkerTool>
+      </compileType>
+    </conf>
+  </confs>
+</configurationDescriptor>

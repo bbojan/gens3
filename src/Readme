@@ -1,0 +1,7 @@
+
+Compiling info:
+
+For linux you can use the Makefile and just type make in the console.
+Tested in windows using Microsoft visual studio 2008, according to the SDL project building instructions from the SDL ducumentation in file VisualC.html.
+Should compile also for any other operating system that SDL supports.
+
