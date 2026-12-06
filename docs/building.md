@@ -47,6 +47,15 @@ Changes made for the port:
 | Headers | `<SDL/SDL.h>` → `<SDL.h>`. GL headers as in the table above |
 | Debug | `GENS3_SCREENSHOT=out.ppm ./build/native/gens3` renders for 2 s without grabbing the mouse, saves the frame and quits |
 
+## GitHub Pages
+
+The web build is published at <https://bbojan.github.io/gens3/>.
+`.github/workflows/pages.yml` runs on every push to `main` (and by hand from the
+Actions tab). It installs Emscripten 7.0.1 with emsdk, runs `make web`, and deploys
+`index.html`, `.js`, `.wasm` and `.data` to Pages. The repository's Pages source must
+be set to **GitHub Actions** (Settings → Pages). When the local Emscripten is
+upgraded, change `EMSDK_VERSION` in the workflow to match.
+
 ## Original build (SDL 1.2)
 
 The original NetBeans project (`nbproject/` and its generated `Makefile`), and

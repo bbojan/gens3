@@ -46,6 +46,13 @@ in [prompts-log.md](prompts-log.md).
   `porting-to-web.md` (status and how each option went), `level-format.md`, and
   `CREDITS.md`.
 
+### GitHub and GitHub Pages
+- The user created the public repository `bbojan/gens3` and pushed `main`.
+- Added `.github/workflows/pages.yml`: on each push to `main` it installs Emscripten
+  7.0.1 (emsdk, cached), runs `make web` and deploys the four web files to GitHub
+  Pages at <https://bbojan.github.io/gens3/>. Set the repository's Pages source to
+  GitHub Actions.
+
 ### License
 - The original source has no license file, only a GPL v2 notice ("version 2", not
   "or later") in every source header. Added the official GPL v2 text from gnu.org as
